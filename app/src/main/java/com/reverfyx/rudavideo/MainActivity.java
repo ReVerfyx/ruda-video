@@ -98,7 +98,8 @@ public class MainActivity extends Activity {
    button("Открыть YouTube",()->browser("https://www.youtube.com/"));
    button("История просмотров",this::history);
    button("Избранное",this::favorites);
-   button("Тарифы и управление",()->browser(data.getString("bot_url")));
+   String botUrl=data.getString("bot_url");
+   button("Тарифы и управление",()->browser(botUrl));
    button("Обновить профиль",this::profile);
    button("Выйти",()->request("/logout",body(),r->{clear();login();}));
   });
