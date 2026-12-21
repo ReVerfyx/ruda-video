@@ -1,7 +1,7 @@
 name: Android debug
 on: [push, workflow_dispatch]
 permissions:
-  contents: read
+  contents: write
 jobs:
   build:
     runs-on: ubuntu-24.04
@@ -29,3 +29,12 @@ jobs:
           name: ruda-video-debug
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
+      - name: Publish APK to GitHub Releases
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          tag="v0.1.0-debug-${GITHUB_RUN_NUMBER}"
+          cp app/build/outputs/apk/debug/app-debug.apk RUDA-Video.apk
+          gh release create "$tag" RUDA-Video.apk --repo "$GITHUB_REPOSITORY" --target main --title "RUDA Video 0.1.0 (build ${GITHUB_RUN_NUMBER})" --notes "Debug APK. Requires a deployed RUDA server." --prerelease
