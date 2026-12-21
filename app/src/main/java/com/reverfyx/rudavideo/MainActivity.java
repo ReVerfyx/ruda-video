@@ -71,7 +71,7 @@ public class MainActivity extends Activity {
  }
  void clear(){token="";getPreferences(MODE_PRIVATE).edit().remove("session").apply();}
  void login(){
-  polling=false;screen("RUDA Video","Ваш профиль начинается с Telegram. Google подключается отдельно.");
+  polling=false;screen("RUDA Video","Вход только через Telegram. Профиль хранится на сервере.");
   button("Войти через Telegram",()->request("/auth/start",body(),data->{
    challenge=data.getString("challenge");proof=data.getString("proof");browser(data.getString("telegram_url"));polling=true;poll();
   }));
@@ -96,9 +96,8 @@ public class MainActivity extends Activity {
    label("Подписка действует только в RUDA Video. Не является YouTube Premium.",14,false);
    button("Каталог RUDA",()->catalog());
    button("Открыть YouTube",()->browser("https://www.youtube.com/"));
-   label("Google: "+(data.optBoolean("google_linked")?"привязан":"не привязан"),15,false);
-   button("Привязать Google",()->request("/google/start",body(),r->browser(r.getString("url"))));
-   if(data.optBoolean("google_linked"))button("Отвязать Google",()->request("/google/unlink",body(),r->profile()));
+   button("История просмотров",this::history);
+   button("Избранное",this::favorites);
    button("Тарифы и управление",()->browser(data.getString("bot_url")));
    button("Обновить профиль",this::profile);
    button("Выйти",()->request("/logout",body(),r->{clear();login();}));
@@ -119,6 +118,17 @@ public class MainActivity extends Activity {
    }
   });
  }
+ void history(){
+  screen("История просмотров","Синхронизируется с сервером.");
+  button("Назад",this::profile);
+  button("Очистить историю",()->request("/history/clear",body(),r->history()));
+  request("/history",null,r->{JSONArray a=r.getJSONArray("videos");if(a.length()==0)label("История пуста",16,false);for(int i=0;i<a.length();i++){JSONObject v=a.getJSONObject(i);label(v.getString("title")+" · "+v.getInt("height")+"p",17,true);}});
+ }
+ void favorites(){
+  screen("Избранное","Хранится на сервере RUDA.");
+  button("Назад",this::profile);
+  request("/favorites",null,r->{JSONArray a=r.getJSONArray("videos");if(a.length()==0)label("Избранное пусто",16,false);for(int i=0;i<a.length();i++){JSONObject v=a.getJSONObject(i);String id=v.getString("id");label(v.getString("title"),18,true);button("Удалить",()->request("/favorites/remove",body("video_id",id),x->favorites()));}});
+ }
  void play(String id,String title,int height){
   request("/play",body("video_id",id,"height",String.valueOf(height)),r->{
    screen(title,height+"p");
@@ -127,6 +137,7 @@ public class MainActivity extends Activity {
    HashMap<String,String> headers=new HashMap<>();headers.put("Authorization","Bearer "+token);
    Uri source=Uri.parse(BuildConfig.API_URL+r.getString("path"));
    player.setVideoURI(source,headers);player.setOnErrorListener((p,a,b)->{toast("Не удалось воспроизвести видео");return true;});player.start();
+   button("В избранное",()->request("/favorites/add",body("video_id",id),x->toast("Добавлено в избранное")));
    button("Назад в каталог",this::catalog);
   });
  }
