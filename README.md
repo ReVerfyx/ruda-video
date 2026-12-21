@@ -1,6 +1,6 @@
 # RUDA Video
 
-Android-клиент RUDA Video. Обязательный вход через Telegram, отдельный профиль RUDA, опциональная привязка Google через официальный OAuth.
+Android-клиент RUDA Video. Обязательный вход через Telegram, отдельный профиль RUDA, без входа через Google. Профиль, история и избранное хранятся на сервере.
 
 ## Тарифы
 FREE — до 480p; PLUS — до 1440p; ULTRA — до 2160p. Тарифы относятся к авторизованным видео каталога RUDA. YouTube открывается в оригинальном приложении/браузере, его качество и подписки клиент не меняет.
@@ -15,7 +15,7 @@ gradle :app:assembleDebug -PrudaApi=https://video.rudadns.online
 Также доступна автоматическая debug-сборка через GitHub Actions. Сервер должен быть отдельно развёрнут по HTTPS; домен в конфиге пока лишь предполагаемый адрес. APK и интеграция с реальным Telegram не проверены.
 
 ## API
-POST /auth/start, /auth/poll, /logout, /google/start, /google/unlink, /play; GET /me, /catalog, /media/{video_id}/{height}.
-Bearer-сессия обязательна для всех пользовательских операций, кроме начала и подтверждения входа. Привязка Google не импортирует историю, подписки или YouTube Premium.
+POST /auth/start, /auth/poll, /logout, /play; GET /me, /catalog, /media/{video_id}/{height}.
+Bearer-сессия обязательна для всех пользовательских операций, кроме начала и подтверждения входа. GET /history, /favorites; POST /history/clear, /favorites/add, /favorites/remove.
 
 Лицензия клиентского кода: Apache-2.0. Прототип 0.1.0.
