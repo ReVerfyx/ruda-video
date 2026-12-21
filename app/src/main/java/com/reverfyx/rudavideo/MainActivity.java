@@ -19,7 +19,28 @@ import java.util.concurrent.*;
 import java.util.HashMap;
 import java.util.LinkedHashSet;
 import java.util.Locale;
+import androidx.media3.common.MediaItem;
+import androidx.media3.common.Player;
+import androidx.media3.common.PlaybackException;
+import androidx.media3.exoplayer.ExoPlayer;
+import androidx.media3.exoplayer.DefaultRenderersFactory;
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.datasource.DefaultHttpDataSource;
+import androidx.media3.datasource.DefaultDataSource;
+import androidx.media3.datasource.cache.CacheDataSource;
+import androidx.media3.datasource.cache.SimpleCache;
+import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor;
+import androidx.media3.database.StandaloneDatabaseProvider;
+import androidx.media3.ui.PlayerView;
+import androidx.media3.common.util.UnstableApi;
+import org.videolan.libvlc.LibVLC;
+import org.videolan.libvlc.Media;
+import org.videolan.libvlc.MediaPlayer;
+import org.videolan.libvlc.util.VLCVideoLayout;
+import java.util.ArrayList;
+import android.os.ParcelFileDescriptor;
 
+@UnstableApi
 public class MainActivity extends Activity {
  static final int WHITE=0xfff6f7fa,MUTED=0xffa8b2c3,ACCENT=0xff78d7fa,RED=0xffff6571;
  final Handler ui=new Handler(Looper.getMainLooper());
@@ -33,7 +54,12 @@ public class MainActivity extends Activity {
  long loginDeadline=0;
  JSONObject account=new JSONObject();
  JSONArray videos=new JSONArray();
- VideoView player;
+ ExoPlayer player;
+ static SimpleCache guestCache;
+ LibVLC vlc;
+ MediaPlayer nativePlayer;
+ ParcelFileDescriptor localFd;
+ static final int PICK_VIDEO=31;
  TextView loginStatus,loginButton;
  ProgressBar loginProgress;
  interface Done {void accept(JSONObject data)throws Exception;}
@@ -110,7 +136,7 @@ public class MainActivity extends Activity {
   }
  }
  void screen(String title,String subtitle,boolean bottom){
-  generation++;if(player!=null){player.stopPlayback();player=null;}
+  generation++;releasePlayback();
   stage=new FrameLayout(this);Backdrop backdrop=new Backdrop();stage.addView(backdrop,new FrameLayout.LayoutParams(-1,-1));
   if(Build.VERSION.SDK_INT>=31)backdrop.setRenderEffect(RenderEffect.createBlurEffect(dp(18),dp(18),Shader.TileMode.CLAMP));
   shell=col();shell.setPadding(dp(18),dp(12),dp(18),dp(8));stage.addView(shell,new FrameLayout.LayoutParams(-1,-1));
@@ -172,6 +198,7 @@ public class MainActivity extends Activity {
   loginStatus=label(hero,"",14,MUTED,false,12);loginStatus.setGravity(Gravity.CENTER);
   loginButton=button(hero,"Продолжить через Telegram",true,this::startLogin);
   button(hero,"Продолжить без аккаунта",false,()->open("home"));
+  button(hero,"Медиалаборатория",false,this::mediaLab);
   TextView fine=label(root,"Бесплатный просмотр 360p и 480p не требует регистрации. Пароли и Google-аккаунты не запрашиваем.",13,MUTED,false,20);fine.setGravity(Gravity.CENTER);
   loginState();
  }
@@ -223,7 +250,7 @@ public class MainActivity extends Activity {
    videoCard(feed,v);count++;
   }
   if(count==0)empty(feed,shorts?"Пока нет Shorts":"Пока нет видео",query.isEmpty()?"Контент появится после заполнения каталога RUDA.":"Ничего не найдено по этому запросу.",this::catalog);
-  if(!shorts){LinearLayout ext=card(feed,12);label(ext,"YouTube",18,WHITE,true,0);label(ext,"Оригинальный сервис открывается отдельно.",13,MUTED,false,6);button(ext,"Открыть YouTube",false,()->browser("https://www.youtube.com/"));}
+  if(!shorts){LinearLayout ext=card(feed,12);label(ext,"YouTube",18,WHITE,true,0);label(ext,"Оригинальный сервис открывается отдельно.",13,MUTED,false,6);button(ext,"Открыть YouTube",false,()->browser("https://www.youtube.com/"));button(ext,"Локальные видео и тесты",false,this::mediaLab);}
  }
  void videoCard(LinearLayout parent,JSONObject v){
   LinearLayout card=col();card.setBackground(glass(22,false));card.setClipToOutline(true);add(parent,card,-1,-2,10);
@@ -254,7 +281,7 @@ public class MainActivity extends Activity {
    if(available&&locked){Glyph lock=new Glyph("lock",MUTED);add(line,lock,18,18,0);TextView tag=text("  "+tier(h),12,MUTED,true);add(line,tag,-2,-2,0);}
    else if(available&&h==selected){Glyph check=new Glyph("check",ACCENT);add(line,check,20,20,0);}
    else if(!available)add(line,text("Нет потока",12,MUTED,false),-2,-2,0);
-   if(available)tap(line,()->{d.dismiss();if(locked){open("plans");toast("Требуется "+tier(h));}else play(video,h,player==null?0:player.getCurrentPosition());});
+   if(available)tap(line,()->{d.dismiss();if(locked){open("plans");toast("Требуется "+tier(h));}else play(video,h,player==null?0:(int)Math.min(Integer.MAX_VALUE,player.getCurrentPosition()));});
   }
   button(panel,"Закрыть",false,d::dismiss);
   d.setContentView(panel);Window w=d.getWindow();if(w!=null){w.setBackgroundDrawableResource(android.R.color.transparent);w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);w.setDimAmount(.55f);w.setGravity(Gravity.BOTTOM);w.setWindowAnimations(android.R.style.Animation_Dialog);w.setLayout(-1,-2);}
@@ -264,16 +291,69 @@ public class MainActivity extends Activity {
   String id=video.optString("id"),title=video.optString("title","Видео");final int gen=generation;
   request("/play",body("video_id",id,"height",String.valueOf(height)),r->{if(gen!=generation)return;
    String path=r.getString("path");if(!path.startsWith("/media/"))throw new IOException("Invalid media path");screen("RUDA Video","",false);tab="player";
-   FrameLayout frame=new FrameLayout(this);frame.setBackground(solid(0xff000000,20));frame.setClipToOutline(true);add(root,frame,-1,230,8);player=new VideoView(this);frame.addView(player,new FrameLayout.LayoutParams(-1,-1,Gravity.CENTER));
-   MediaController controls=new MediaController(this);controls.setAnchorView(player);player.setMediaController(controls);
-   HashMap<String,String> headers=new HashMap<>();if(!token.isEmpty())headers.put("Authorization","Bearer "+token);
-   player.setVideoURI(Uri.parse(BuildConfig.API_URL+path),headers);
-   player.setOnPreparedListener(mp->{if(position>0&&player!=null)player.seekTo(position);});player.setOnErrorListener((p,a,b)->{toast("Не удалось воспроизвести видео");return true;});player.start();
+   streamPlayer(Uri.parse(BuildConfig.API_URL+path),height,position,false);
    label(root,title,23,WHITE,true,16);label(root,video.optString("channel","RUDA"),14,MUTED,false,6);
    LinearLayout tools=card(root,16);button(tools,"Качество  ·  "+height+"p",true,()->quality(video,height));
    button(tools,"В избранное",false,()->{if(token.isEmpty())login();else request("/favorites/add",body("video_id",id),x->toast("Добавлено в избранное"));});
   });
  }
+ void releasePlayback(){
+  if(player!=null){player.release();player=null;}
+  if(nativePlayer!=null){nativePlayer.stop();nativePlayer.detachViews();nativePlayer.release();nativePlayer=null;}
+  if(vlc!=null){vlc.release();vlc=null;}
+  if(localFd!=null){try{localFd.close();}catch(IOException ignored){}localFd=null;}
+ }
+ synchronized SimpleCache cache(){
+  if(guestCache==null)guestCache=new SimpleCache(new File(getCacheDir(),"guest-media-v1"),new LeastRecentlyUsedCacheEvictor(256L*1024*1024),new StandaloneDatabaseProvider(getApplicationContext()));
+  return guestCache;
+ }
+ void streamPlayer(Uri uri,int height,int position,boolean local){
+  FrameLayout frame=new FrameLayout(this);frame.setBackground(solid(0xff000000,20));frame.setClipToOutline(true);add(root,frame,-1,Math.round(getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density*9/16)-20,8);
+  PlayerView view=new PlayerView(this);view.setShowBuffering(PlayerView.SHOW_BUFFERING_WHEN_PLAYING);view.setControllerAutoShow(true);frame.addView(view,new FrameLayout.LayoutParams(-1,-1));
+  DefaultHttpDataSource.Factory http=new DefaultHttpDataSource.Factory().setConnectTimeoutMs(12000).setReadTimeoutMs(20000).setAllowCrossProtocolRedirects(false);
+  if(!local&&!token.isEmpty()){HashMap<String,String> headers=new HashMap<>();headers.put("Authorization","Bearer "+token);http.setDefaultRequestProperties(headers);}
+  androidx.media3.datasource.DataSource.Factory ds=new DefaultDataSource.Factory(this,http);
+  // Only public guest streams are cached. Paid content must pass the server check each time.
+  if(!local&&token.isEmpty()&&height<=480)ds=new CacheDataSource.Factory().setCache(cache()).setUpstreamDataSourceFactory(ds).setFlags(CacheDataSource.FLAG_IGNORE_CACHE_ON_ERROR);
+  player=new ExoPlayer.Builder(this,new DefaultRenderersFactory(this).setEnableDecoderFallback(true)).setMediaSourceFactory(new DefaultMediaSourceFactory(this).setDataSourceFactory(ds)).build();
+  view.setPlayer(player);player.setMediaItem(MediaItem.fromUri(uri));if(position>0)player.seekTo(position);
+  player.addListener(new Player.Listener(){@Override public void onPlayerError(PlaybackException error){toast("Ошибка воспроизведения: "+error.getErrorCodeName());}});
+  player.prepare();player.setPlayWhenReady(true);
+ }
+ void mediaLab(){
+  screen("Медиалаборатория","Локальный плеер, кодеки и диагностика устройства.",false);tab="lab";
+  LinearLayout c=card(root,12);label(c,"RUDA Media Engine",22,WHITE,true,0);label(c,"Media3 / ExoPlayer · аппаратное декодирование · LibVLC",14,MUTED,false,8);
+  button(c,"Открыть видео с устройства (VLC)",true,()->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("video/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,PICK_VIDEO);});
+  button(c,"Открыть видео с устройства (Media3)",false,()->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("video/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,PICK_VIDEO+1);});
+  LinearLayout tests=card(root,12);label(tests,"Встроенные тесты",20,WHITE,true,0);label(tests,"Калибровка движения, цвета и декодирования. Это локальные тесты, не контент подписки.",13,MUTED,false,8);
+  String[] files={"motion-4k.mp4","motion-1080.mp4","color-720.mp4"};String[] titles={"4K · тест движения","1080p60 · плавность","720p · цвет и звук"};
+  for(int n=0;n<files.length;n++){String file=files[n],title=titles[n];button(tests,title,false,()->{screen(title,"Локальный тест · Media3",false);tab="labplayer";streamPlayer(Uri.parse("asset:///diagnostics/"+file),480,0,true);button(root,"Назад",false,this::mediaLab);});}
+  LinearLayout settings=card(root,12);label(settings,"Кэш открытых видео",20,WHITE,true,0);label(settings,"До 256 МБ на диске. Платные потоки не сохраняются.",13,MUTED,false,8);
+  button(settings,"Очистить кэш",false,()->{worker.execute(()->{try{SimpleCache sc=cache();for(String key:sc.getKeys())sc.removeResource(key);ui.post(()->toast("Кэш очищен"));}catch(Exception e){ui.post(()->toast("Не удалось очистить кэш"));}});});
+  label(settings,"ARM: "+android.os.Build.SUPPORTED_ABIS[0],13,MUTED,false,12);
+ }
+ @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
+  super.onActivityResult(requestCode,resultCode,data);if(resultCode!=RESULT_OK||data==null||data.getData()==null)return;
+  Uri uri=data.getData();if(requestCode==PICK_VIDEO+1){screen("Локальное видео","Media3 / ExoPlayer",false);tab="labplayer";streamPlayer(uri,480,0,true);button(root,"Назад",false,this::mediaLab);}
+  else if(requestCode==PICK_VIDEO)openVlc(uri);
+ }
+ void openVlc(Uri uri){
+  screen("Локальное видео","LibVLC · нативные кодеки",false);tab="labplayer";
+  try{
+   localFd=getContentResolver().openFileDescriptor(uri,"r");if(localFd==null)throw new IOException("No file");
+   ArrayList<String> opts=new ArrayList<>();opts.add("--no-video-title-show");
+   vlc=new LibVLC(this,opts);nativePlayer=new MediaPlayer(vlc);
+   VLCVideoLayout layout=new VLCVideoLayout(this);add(root,layout,-1,250,10);nativePlayer.attachViews(layout,null,false,false);
+   Media media=new Media(vlc,localFd.getFileDescriptor());media.setHWDecoderEnabled(true,false);nativePlayer.setMedia(media);media.release();
+   nativePlayer.setEventListener(event->{if(event.type==MediaPlayer.Event.EncounteredError)ui.post(()->toast("LibVLC не смог открыть файл"));});
+   nativePlayer.play();
+   button(root,"Пауза / продолжить",true,()->{if(nativePlayer!=null){if(nativePlayer.isPlaying())nativePlayer.pause();else nativePlayer.play();}});
+   button(root,"−10 секунд",false,()->{if(nativePlayer!=null)nativePlayer.setTime(Math.max(0,nativePlayer.getTime()-10000));});
+   button(root,"+10 секунд",false,()->{if(nativePlayer!=null)nativePlayer.setTime(nativePlayer.getTime()+10000);});
+   button(root,"Назад",false,this::mediaLab);
+  }catch(Exception|LinkageError e){releasePlayback();toast("Не удалось запустить нативный плеер");button(root,"Назад",false,this::mediaLab);}
+ }
+ @Override protected void onStop(){super.onStop();if(player!=null)player.pause();if(nativePlayer!=null&&nativePlayer.isPlaying())nativePlayer.pause();}
  void plans(){
   screen("Подписки","Больше качества. Один аккаунт RUDA.",true);
   String[] names={"FREE","PLUS","ULTRA"},caps={"До 480p","До 1440p · 2K","До 2160p · 4K"},details={"360p и 480p · без регистрации","720p HD, 1080p Full HD, 1440p 2K","Все разрешения, включая 4K"};
@@ -288,7 +368,7 @@ public class MainActivity extends Activity {
   LinearLayout hero=card(root,14);TextView avatar=text("R",34,ACCENT,true);avatar.setGravity(Gravity.CENTER);avatar.setBackground(glass(28,true));add(hero,avatar,70,70,0);
   TextView name=label(hero,account.optString("name","RUDA"),24,WHITE,true,12);TextView plan=label(hero,account.optString("plan","FREE")+" · до "+maxHeight+"p",14,ACCENT,true,8);
   request("/me",null,data->{if(gen!=generation)return;account=data;maxHeight=data.optInt("max_height",480);name.setText(data.optString("name","RUDA"));plan.setText(data.optString("plan","FREE")+" · до "+maxHeight+"p");avatar.setText(name.getText().length()>0?name.getText().subSequence(0,1):"R");});
-  LinearLayout lib=card(root,14);button(lib,"История просмотров",false,()->library(false));button(lib,"Избранное",false,()->library(true));button(lib,"Мой тариф",false,()->open("plans"));button(lib,"Выйти",false,()->request("/logout",body(),r->{clear();open("home");}));
+  LinearLayout lib=card(root,14);button(lib,"История просмотров",false,()->library(false));button(lib,"Избранное",false,()->library(true));button(lib,"Мой тариф",false,()->open("plans"));button(lib,"Медиалаборатория",false,this::mediaLab);button(lib,"Выйти",false,()->request("/logout",body(),r->{clear();open("home");}));
  }
  void library(boolean favorites){
   if(token.isEmpty()){login();return;}screen(favorites?"Избранное":"История","Хранится на сервере.",false);tab="library";final int gen=generation;button(root,"Назад в профиль",false,()->open("profile"));
@@ -301,5 +381,5 @@ public class MainActivity extends Activity {
   });
  }
  @Override public void onBackPressed(){if(!tab.equals("home"))open("home");else super.onBackPressed();}
- @Override protected void onDestroy(){destroyed=true;polling=false;ui.removeCallbacksAndMessages(null);if(player!=null)player.stopPlayback();worker.shutdownNow();images.shutdownNow();super.onDestroy();}
+ @Override protected void onDestroy(){destroyed=true;polling=false;ui.removeCallbacksAndMessages(null);releasePlayback();worker.shutdownNow();images.shutdownNow();super.onDestroy();}
 }
