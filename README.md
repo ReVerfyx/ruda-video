@@ -18,4 +18,4 @@ gradle :app:assembleDebug -PrudaApi=https://video.rudadns.online
 POST /auth/start, /auth/poll, /logout, /google/start, /google/unlink, /play; GET /me, /catalog, /media/{video_id}/{height}.
 Bearer-сессия обязательна для всех пользовательских операций, кроме начала и подтверждения входа. Привязка Google не импортирует историю, подписки или YouTube Premium.
 
-Лицензия клиентского кода: MIT. Прототип 0.1.0.
+Лицензия клиентского кода: Apache-2.0. Прототип 0.1.0.
