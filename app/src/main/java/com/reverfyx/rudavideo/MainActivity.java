@@ -60,6 +60,8 @@ public class MainActivity extends Activity {
  MediaPlayer nativePlayer;
  ParcelFileDescriptor localFd;
  static final int PICK_VIDEO=31;
+ Uri clipSource;
+ static final int PICK_CLIP=41, SAVE_CLIP=42;
  TextView loginStatus,loginButton;
  ProgressBar loginProgress;
  interface Done {void accept(JSONObject data)throws Exception;}
@@ -233,7 +235,7 @@ public class MainActivity extends Activity {
   LinearLayout filters=row();HorizontalScrollView hs=new HorizontalScrollView(this);hs.setHorizontalScrollBarEnabled(false);hs.addView(filters);if(!shorts)add(root,hs,-1,-2,12);
   feed=col();add(root,feed,-1,-2,8);
   final int gen=generation;loading=true;renderFeed();
-  request("/catalog",null,data->{if(gen!=generation)return;loading=false;videos=data.optJSONArray("videos");if(videos==null)videos=new JSONArray();maxHeight=data.optInt("max_height",maxHeight);if(!shorts)renderFilters(filters);renderFeed();},msg->{if(gen!=generation)return;loading=false;feed.removeAllViews();empty(feed,"Нет соединения",msg+" · Проверьте адрес сервера и интернет.",this::catalog);});
+  request("/catalog",null,data->{if(gen!=generation)return;loading=false;videos=data.optJSONArray("videos");if(videos==null)videos=new JSONArray();maxHeight=data.optInt("max_height",maxHeight);if(!shorts)renderFilters(filters);renderFeed();},msg->{if(gen!=generation)return;loading=false;feed.removeAllViews();empty(feed,"Нет соединения",msg+" · Проверьте адрес сервера и интернет.",this::catalog);button(feed,"Локальные видео и тесты",false,this::mediaLab);});
  }
  void renderFilters(LinearLayout filters){
   filters.removeAllViews();LinkedHashSet<String> cats=new LinkedHashSet<>();cats.add("Все");for(int i=0;i<videos.length();i++){JSONObject v=videos.optJSONObject(i);if(v!=null)cats.add(v.optString("category","Другое"));}
@@ -325,17 +327,58 @@ public class MainActivity extends Activity {
   LinearLayout c=card(root,12);label(c,"RUDA Media Engine",22,WHITE,true,0);label(c,"Media3 / ExoPlayer · аппаратное декодирование · LibVLC",14,MUTED,false,8);
   button(c,"Открыть видео с устройства (VLC)",true,()->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("video/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,PICK_VIDEO);});
   button(c,"Открыть видео с устройства (Media3)",false,()->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("video/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,PICK_VIDEO+1);});
+  button(c,"Вырезать первые 10 секунд MP4",false,()->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("video/mp4");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,PICK_CLIP);});
   LinearLayout tests=card(root,12);label(tests,"Встроенные тесты",20,WHITE,true,0);label(tests,"Калибровка движения, цвета и декодирования. Это локальные тесты, не контент подписки.",13,MUTED,false,8);
   String[] files={"motion-4k.mp4","motion-1080.mp4","color-720.mp4"};String[] titles={"4K · тест движения","1080p60 · плавность","720p · цвет и звук"};
   for(int n=0;n<files.length;n++){String file=files[n],title=titles[n];button(tests,title,false,()->{screen(title,"Локальный тест · Media3",false);tab="labplayer";streamPlayer(Uri.parse("asset:///diagnostics/"+file),480,0,true);button(root,"Назад",false,this::mediaLab);});}
   LinearLayout settings=card(root,12);label(settings,"Кэш открытых видео",20,WHITE,true,0);label(settings,"До 256 МБ на диске. Платные потоки не сохраняются.",13,MUTED,false,8);
   button(settings,"Очистить кэш",false,()->{worker.execute(()->{try{SimpleCache sc=cache();for(String key:sc.getKeys())sc.removeResource(key);ui.post(()->toast("Кэш очищен"));}catch(Exception e){ui.post(()->toast("Не удалось очистить кэш"));}});});
-  label(settings,"ARM: "+android.os.Build.SUPPORTED_ABIS[0],13,MUTED,false,12);
+  label(settings,"Архитектура: "+android.os.Build.SUPPORTED_ABIS[0],13,MUTED,false,12);
  }
  @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){
   super.onActivityResult(requestCode,resultCode,data);if(resultCode!=RESULT_OK||data==null||data.getData()==null)return;
-  Uri uri=data.getData();if(requestCode==PICK_VIDEO+1){screen("Локальное видео","Media3 / ExoPlayer",false);tab="labplayer";streamPlayer(uri,480,0,true);button(root,"Назад",false,this::mediaLab);}
+  Uri uri=data.getData();
+  if(requestCode==PICK_CLIP){clipSource=uri;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("video/mp4");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,"RUDA-clip.mp4");startActivityForResult(i,SAVE_CLIP);return;}
+  if(requestCode==SAVE_CLIP){Uri source=clipSource;clipSource=null;if(source!=null){toast("Обработка видео…");worker.execute(()->exportClip(source,uri));}return;}
+  if(requestCode==PICK_VIDEO+1){screen("Локальное видео","Media3 / ExoPlayer",false);tab="labplayer";streamPlayer(uri,480,0,true);button(root,"Назад",false,this::mediaLab);}
   else if(requestCode==PICK_VIDEO)openVlc(uri);
+ }
+ void exportClip(Uri src,Uri dest){
+  android.media.MediaExtractor extractor=new android.media.MediaExtractor();
+  android.media.MediaMuxer muxer=null;boolean started=false;
+  try(ParcelFileDescriptor out=getContentResolver().openFileDescriptor(dest,"rwt")){
+   if(out==null)throw new IOException("Output unavailable");
+   extractor.setDataSource(this,src,null);
+   muxer=new android.media.MediaMuxer(out.getFileDescriptor(),android.media.MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4);
+   HashMap<Integer,Integer> map=new HashMap<>();
+   int cap=2*1024*1024;
+   for(int i=0;i<extractor.getTrackCount();i++){
+    android.media.MediaFormat fmt=extractor.getTrackFormat(i);String mime=fmt.getString(android.media.MediaFormat.KEY_MIME);
+    if("video/avc".equals(mime)||"video/hevc".equals(mime)||"audio/mp4a-latm".equals(mime)){
+     map.put(i,muxer.addTrack(fmt));extractor.selectTrack(i);
+     if(fmt.containsKey(android.media.MediaFormat.KEY_MAX_INPUT_SIZE))cap=Math.max(cap,Math.min(32*1024*1024,fmt.getInteger(android.media.MediaFormat.KEY_MAX_INPUT_SIZE)));
+    }
+   }
+   if(map.isEmpty())throw new IOException("No supported MP4 tracks");
+   muxer.start();started=true;
+   java.nio.ByteBuffer buf=java.nio.ByteBuffer.allocateDirect(cap);
+   android.media.MediaCodec.BufferInfo info=new android.media.MediaCodec.BufferInfo();
+   long first=-1;
+   while(true){
+    if(Thread.currentThread().isInterrupted())throw new IOException("Cancelled");
+    int track=extractor.getSampleTrackIndex();if(track<0)break;
+    long ts=extractor.getSampleTime();if(first<0)first=ts;if(ts-first>=10000000L)break;
+    buf.clear();int size=extractor.readSampleData(buf,0);if(size<0)break;
+    if(size>buf.capacity())throw new IOException("Sample too large");
+    int flags=(extractor.getSampleFlags()&android.media.MediaExtractor.SAMPLE_FLAG_SYNC)!=0?android.media.MediaCodec.BUFFER_FLAG_KEY_FRAME:0;
+    info.set(0,size,Math.max(0,ts-first),flags);
+    if(map.containsKey(track))muxer.writeSampleData(map.get(track),buf,info);
+    extractor.advance();
+   }
+   muxer.stop();started=false;muxer.release();muxer=null;
+   ui.post(()->{if(!destroyed)toast("Фрагмент сохранён");});
+  }catch(Exception e){ui.post(()->{if(!destroyed)toast("Не удалось обработать MP4");});}
+  finally{extractor.release();if(muxer!=null){if(started)try{muxer.stop();}catch(Exception ignored){}muxer.release();}}
  }
  void openVlc(Uri uri){
   screen("Локальное видео","LibVLC · нативные кодеки",false);tab="labplayer";
