@@ -7,6 +7,8 @@ concurrency:
   cancel-in-progress: true
 jobs:
   build:
+    # Hold even manually requested builds until full HTTPS playback and both clients pass.
+    if: ${{ false }}
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
