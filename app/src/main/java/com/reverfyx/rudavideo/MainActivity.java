@@ -54,7 +54,8 @@ public class MainActivity extends Activity {
  int generation=0,loginEpoch=0,maxHeight=480;
  long loginDeadline=0;
  JSONObject account=new JSONObject();
- JSONArray videos=new JSONArray();
+ JSONArray videos=new JSONArray(),shortsVideos=new JSONArray();
+ String playingShort=""; float touchStartX,touchStartY;
  ExoPlayer player;
  static SimpleCache guestCache;
  LibVLC vlc;
@@ -102,7 +103,7 @@ public class MainActivity extends Activity {
  LinearLayout card(LinearLayout p,int top){LinearLayout l=col();l.setBackground(glass(24,false));l.setPadding(dp(16),dp(16),dp(16),dp(16));add(p,l,-1,-2,top);return l;}
  void tap(View v,Runnable r){
   v.setClickable(true);v.setFocusable(true);
-  v.setOnClickListener(x->{x.animate().scaleX(.96f).scaleY(.96f).setDuration(65).withEndAction(()->x.animate().scaleX(1).scaleY(1).setDuration(130).start()).start();r.run();});
+  v.setOnClickListener(x->{if(!prefs().getBoolean("animations",true)){r.run();return;}x.animate().scaleX(.96f).scaleY(.96f).setDuration(65).withEndAction(()->x.animate().scaleX(1).scaleY(1).setDuration(130).start()).start();r.run();});
  }
  TextView button(LinearLayout p,String t,boolean primary,Runnable action){
   TextView b=text(t,15,primary?0xff11232f:WHITE,true);b.setGravity(Gravity.CENTER);
@@ -139,7 +140,7 @@ public class MainActivity extends Activity {
   }
  }
  void screen(String title,String subtitle,boolean bottom){
-  generation++;releasePlayback();
+  generation++;releasePlayback();playingShort="";
   stage=new FrameLayout(this);Backdrop backdrop=new Backdrop();stage.addView(backdrop,new FrameLayout.LayoutParams(-1,-1));
   if(Build.VERSION.SDK_INT>=31)backdrop.setRenderEffect(RenderEffect.createBlurEffect(dp(18),dp(18),Shader.TileMode.CLAMP));
   shell=col();shell.setPadding(dp(18),dp(12),dp(18),dp(8));stage.addView(shell,new FrameLayout.LayoutParams(-1,-1));
@@ -237,11 +238,12 @@ public class MainActivity extends Activity {
   LinearLayout filters=row();HorizontalScrollView hs=new HorizontalScrollView(this);hs.setHorizontalScrollBarEnabled(false);hs.addView(filters);if(!shorts)add(root,hs,-1,-2,12);
   feed=col();add(root,feed,-1,-2,8);
   filtersRef=filters;loadCatalog(filters,shorts);
+  if(!shorts){final int g=generation;shortsVideos=new JSONArray();request("/catalog?kind=shorts&q=",null,r->{if(g!=generation)return;JSONArray arr=r.optJSONArray("videos");if(arr!=null)shortsVideos=arr;if(!loading&&query.isEmpty())renderFeed();},m->{});}
  }
  void loadCatalog(LinearLayout filters,boolean shorts){
   final int gen=generation; final String term=query; loading=true;renderFeed();
   String path="/catalog?kind="+(shorts?"shorts":"videos")+"&q="+Uri.encode(shorts?"":term);
-  request(path,null,data->{if(gen!=generation||(!shorts&&!term.equals(query)))return;loading=false;videos=data.optJSONArray("videos");if(videos==null)videos=new JSONArray();maxHeight=data.optInt("max_height",maxHeight);if(!shorts)renderFilters(filters);renderFeed();},msg->{if(gen!=generation||(!shorts&&!term.equals(query)))return;loading=false;feed.removeAllViews();empty(feed,"Нет соединения",msg+" · Проверьте адрес сервера и интернет.",this::catalog);});
+  request(path,null,data->{if(gen!=generation||(!shorts&&!term.equals(query)))return;loading=false;videos=data.optJSONArray("videos");if(videos==null)videos=new JSONArray();if(shorts)shortsVideos=videos;maxHeight=data.optInt("max_height",maxHeight);if(!shorts)renderFilters(filters);renderFeed();},msg->{if(gen!=generation||(!shorts&&!term.equals(query)))return;loading=false;feed.removeAllViews();empty(feed,"Нет соединения",msg+" · Проверьте адрес сервера и интернет.",this::catalog);});
  }
  void renderFilters(LinearLayout filters){
   filters.removeAllViews();LinkedHashSet<String> cats=new LinkedHashSet<>();cats.add("Все");for(int i=0;i<videos.length();i++){JSONObject v=videos.optJSONObject(i);if(v!=null){String cat=v.optString("category","Другое");if(!cat.equalsIgnoreCase("Музыка")&&!cat.equalsIgnoreCase("Music"))cats.add(cat);}}
@@ -252,13 +254,22 @@ public class MainActivity extends Activity {
   if(feed==null||!(tab.equals("home")||tab.equals("shorts")))return;feed.removeAllViews();
   if(loading){ProgressBar bar=new ProgressBar(this);bar.setIndeterminateTintList(ColorStateList.valueOf(ACCENT));LinearLayout.LayoutParams p=lp(32,32);p.gravity=Gravity.CENTER;p.topMargin=dp(36);feed.addView(bar,p);return;}
   boolean shorts=tab.equals("shorts");int count=0;
+  if(!shorts&&query.isEmpty()&&category.equals("Все"))shortShelf();
   for(int i=0;i<videos.length();i++){JSONObject v=videos.optJSONObject(i);if(v==null||v.optBoolean("short",false)!=shorts)continue;
    if(!shorts&&!category.equals("Все")&&!category.equals(v.optString("category","Другое")))continue;
-   if(!shorts&&!v.optString("title").toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT)))continue;
+   if(!shorts&&!(v.optString("title")+" "+v.optString("channel")+" "+v.optString("category")).toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT)))continue;
    videoCard(feed,v);count++;
   }
   if(count==0)empty(feed,shorts?"Пока нет Shorts":"Пока нет видео",query.isEmpty()?"Сервер пока не вернул доступные видео.":"Ничего не найдено по этому запросу.",this::catalog);
 
+ }
+ void shortShelf(){
+  int count=0;HorizontalScrollView hs=new HorizontalScrollView(this);hs.setHorizontalScrollBarEnabled(false);LinearLayout shelf=row();hs.addView(shelf);
+  for(int i=0;i<shortsVideos.length()&&count<10;i++){JSONObject v=shortsVideos.optJSONObject(i);if(v==null||!v.optBoolean("short",false))continue;count++;
+   FrameLayout tile=new FrameLayout(this);tile.setBackground(solid(0xff27292b,14));tile.setClipToOutline(true);LinearLayout.LayoutParams lp=lp(154,220);lp.rightMargin=dp(8);shelf.addView(tile,lp);ImageView img=new ImageView(this);img.setScaleType(ImageView.ScaleType.CENTER_CROP);tile.addView(img,new FrameLayout.LayoutParams(-1,-1));String thumb=v.optString("thumbnail","");if(thumb.startsWith("/thumbnail/"))loadImage(thumb,img);
+   TextView title=text(v.optString("title","Shorts"),14,WHITE,true);title.setMaxLines(3);title.setPadding(dp(9),dp(14),dp(9),dp(10));title.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x00000000,0xd9000000}));tile.addView(title,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));tap(tile,()->playDefault(v));
+  }
+  if(count>0){label(feed,"Shorts",20,WHITE,true,12);add(feed,hs,-1,-2,10);}
  }
  void videoCard(LinearLayout parent,JSONObject v){
   LinearLayout card=col();card.setBackground(solid(0xff222325,15));card.setClipToOutline(true);add(parent,card,-1,-2,14);
@@ -304,13 +315,14 @@ public class MainActivity extends Activity {
  void play(JSONObject video,int height,int position){
   String id=video.optString("id"),title=video.optString("title","Видео");final int gen=generation;
   request("/play",body("video_id",id,"height",String.valueOf(height)),r->{if(gen!=generation)return;
-   String path=r.getString("path");if(!path.startsWith("/media/"))throw new IOException("Invalid media path");screen("RUDA Video","",false);tab="player";
+   String path=r.getString("path");if(!path.startsWith("/media/"))throw new IOException("Invalid media path");screen("RUDA Video","",false);tab="player";playingShort=video.optBoolean("short",false)?id:"";
    streamPlayer(Uri.parse(BuildConfig.API_URL+path),height,position,false,r.optString("mime_type",""),r.optJSONArray("subtitles"),video.optBoolean("short",false));
    label(root,title,23,WHITE,true,16);label(root,video.optString("channel","RUDA"),14,MUTED,false,6);
-   LinearLayout tools=card(root,16);button(tools,"Качество  ·  "+height+"p",true,()->quality(video,height));
+   LinearLayout tools=card(root,16);String channelId=video.optString("channel_id","");if(!channelId.isEmpty())button(tools,"Подписаться на канал",false,()->{if(token.isEmpty())login();else request("/subscriptions/add",body("channel_id",channelId),x->toast("Подписка добавлена"));});button(tools,"Качество  ·  "+height+"p",true,()->quality(video,height));
    button(tools,"Субтитры",false,()->tracks(androidx.media3.common.C.TRACK_TYPE_TEXT));button(tools,"Озвучка",false,()->tracks(androidx.media3.common.C.TRACK_TYPE_AUDIO));button(tools,"Скорость",false,()->chooseSpeed());
    if(video.optBoolean("short",false))button(tools,"Следующий Shorts",false,()->nextShort(id));
    button(tools,"В избранное",false,()->{if(token.isEmpty())login();else request("/favorites/add",body("video_id",id),x->toast("Добавлено в избранное"));});
+   LinearLayout comments=card(root,14);label(comments,"Комментарии",19,WHITE,true,0);button(comments,"Показать комментарии",false,()->showComments(id,comments));
   });
  }
  void releasePlayback(){
@@ -455,6 +467,7 @@ public class MainActivity extends Activity {
   page.addView(new View(this),new LinearLayout.LayoutParams(1,0,1));
   Runnable finish=()->{if(first){displayName=name.getText().toString().trim();if(displayName.isEmpty())displayName="Гость";prefs().edit().putString("display_name",displayName).apply();}prefs().edit().putString("welcome_date",today()).apply();launchHome();};
   button(page,"Продолжить",false,finish);TextView tg=label(page,"Войти через Telegram",14,WHITE,false,18);tg.setGravity(Gravity.CENTER);tap(tg,()->{if(first){displayName=name.getText().toString().trim();if(displayName.isEmpty())displayName="Гость";prefs().edit().putString("display_name",displayName).apply();}prefs().edit().putString("welcome_date",today()).apply();login();});
+  if(Build.VERSION.SDK_INT>=35)page.setOnApplyWindowInsetsListener((v,i)->{android.graphics.Insets in=i.getInsets(WindowInsets.Type.systemBars());v.setPadding(dp(26),in.top+dp(24),dp(26),in.bottom+dp(24));return i;});
   setContentView(page);String[] words={"Привет","Hello","Bonjour","Hola","Ciao","Hallo","こんにちは","你好"};
   if(prefs().getBoolean("animations",true))ui.postDelayed(new Runnable(){int i=0;public void run(){if(destroyed||!tab.equals("welcome")||!hello.isAttachedToWindow())return;hello.animate().alpha(0).setDuration(220).withEndAction(()->{hello.setText(words[++i%words.length]);hello.animate().alpha(1).setDuration(300).start();}).start();ui.postDelayed(this,1700);}},1700);
  }
@@ -473,9 +486,11 @@ public class MainActivity extends Activity {
   LinearLayout e=group("Информация");setting(e,"♧","Политика конфиденциальности","",()->legal("Политика конфиденциальности","/legal/privacy"));setting(e,"≡","Условия использования","",()->legal("Условия использования","/legal/terms"));setting(e,"➤","Поддержка в Telegram","",()->request("/support",null,r->{String u=r.optString("telegram_url");if(u.startsWith("https://t.me/"))browser(u);else toast("Контакт поддержки не настроен");}));setting(e,"ⓘ","О приложении","1.0",()->new AlertDialog.Builder(this).setTitle("RUDA Video 1.0").setMessage("Независимый клиент. Воспроизведение Media3. Не связан с Google или YouTube.").setPositiveButton("OK",null).show());
  }
  void legal(String title,String endpoint){screen(title,"",false);tab="legal";final int g=generation;request(endpoint,null,r->{if(g==generation)label(root,r.getString("text"),15,WHITE,false,12);},m->{if(g==generation)empty(root,"Документ не опубликован","Оператор должен разместить актуальный текст на сервере.",()->legal(title,endpoint));});}
- void subscriptions(){screen("Подписки","Любимые каналы",true);if(token.isEmpty()){button(root,"Войти через Telegram",true,this::login);return;}final int g=generation;request("/subscriptions",null,r->{if(g!=generation)return;JSONArray channels=r.optJSONArray("channels");if(channels==null||channels.length()==0)empty(root,"Нет подписок","Подписки появятся после добавления каналов.",null);else for(int i=0;i<channels.length();i++){JSONObject c=channels.optJSONObject(i);if(c!=null)label(root,c.optString("name"),17,WHITE,true,15);}},m->{if(g==generation)empty(root,"Подписки недоступны",m,this::subscriptions);});}
+ void subscriptions(){screen("Подписки","Любимые каналы",true);if(token.isEmpty()){button(root,"Войти через Telegram",true,this::login);return;}final int g=generation;request("/subscriptions",null,r->{if(g!=generation)return;JSONArray channels=r.optJSONArray("channels");if(channels==null||channels.length()==0)empty(root,"Нет подписок","Подписки появятся после добавления каналов.",null);else for(int i=0;i<channels.length();i++){JSONObject c=channels.optJSONObject(i);if(c!=null){LinearLayout item=card(root,10);label(item,c.optString("name"),17,WHITE,true,0);button(item,"Отписаться",false,()->request("/subscriptions/remove",body("channel_id",c.optString("id")),x->subscriptions()));}}},m->{if(g==generation)empty(root,"Подписки недоступны",m,this::subscriptions);});}
  void playDefault(JSONObject v){int desired=480;try{desired=Integer.parseInt(prefs().getString("quality","480p").replace("p",""));}catch(Exception ignored){}JSONArray a=v.optJSONArray("qualities");int best=0;if(a!=null)for(int i=0;i<a.length();i++){int h=a.optInt(i);if(h<=Math.min(desired,maxHeight)&&h>best)best=h;}if(best>0)play(v,best,0);else quality(v,0);}
- void nextShort(String id){boolean seen=false;for(int i=0;i<videos.length();i++){JSONObject v=videos.optJSONObject(i);if(v==null||!v.optBoolean("short",false))continue;if(seen){playDefault(v);return;}if(id.equals(v.optString("id")))seen=true;}open("shorts");}
+ void nextShort(String id){boolean seen=false;for(int i=0;i<shortsVideos.length();i++){JSONObject v=shortsVideos.optJSONObject(i);if(v==null||!v.optBoolean("short",false))continue;if(seen){playDefault(v);return;}if(id.equals(v.optString("id")))seen=true;}open("shorts");}
+ void showComments(String id,LinearLayout target){final int g=generation;request("/comments?video_id="+Uri.encode(id),null,r->{if(g!=generation)return;target.removeAllViews();label(target,"Комментарии",19,WHITE,true,0);JSONArray items=r.optJSONArray("comments");if(items==null||items.length()==0){label(target,"Нет доступных комментариев",14,MUTED,false,12);return;}for(int i=0;i<items.length()&&i<100;i++){JSONObject c=items.optJSONObject(i);if(c!=null){label(target,c.optString("author",""),14,WHITE,true,16);label(target,c.optString("text",""),14,MUTED,false,5);}}},m->toast("Комментарии недоступны")); }
+ @Override public boolean dispatchTouchEvent(android.view.MotionEvent e){if(!playingShort.isEmpty()){if(e.getActionMasked()==MotionEvent.ACTION_DOWN){touchStartX=e.getX();touchStartY=e.getY();}else if(e.getActionMasked()==MotionEvent.ACTION_UP){float dy=e.getY()-touchStartY,dx=e.getX()-touchStartX;if(touchStartY<getResources().getDisplayMetrics().heightPixels*.60f&&dy<-dp(100)&&Math.abs(dy)>Math.abs(dx)*1.5){MotionEvent cancel=MotionEvent.obtain(e);cancel.setAction(MotionEvent.ACTION_CANCEL);super.dispatchTouchEvent(cancel);cancel.recycle();nextShort(playingShort);return true;}}}return super.dispatchTouchEvent(e);}
  void tracks(int type){if(player==null)return;new androidx.media3.ui.TrackSelectionDialogBuilder(this,type==androidx.media3.common.C.TRACK_TYPE_AUDIO?"Озвучка":"Субтитры",player,type).setShowDisableOption(type==androidx.media3.common.C.TRACK_TYPE_TEXT).build().show();}
  void chooseSpeed(){String[] names={"0.5×","0.75×","1×","1.25×","1.5×","2×"};float[] speeds={.5f,.75f,1f,1.25f,1.5f,2f};new AlertDialog.Builder(this).setTitle("Скорость воспроизведения").setItems(names,(d,w)->{prefs().edit().putFloat("speed",speeds[w]).apply();if(player!=null)player.setPlaybackSpeed(speeds[w]);else settings();}).show();}
 
