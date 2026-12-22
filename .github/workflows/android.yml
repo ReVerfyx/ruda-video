@@ -27,10 +27,6 @@ jobs:
       - uses: android-actions/setup-android@v3
         with:
           packages: "platform-tools platforms;android-35 build-tools;35.0.0"
-      - name: Generate original diagnostic assets
-        run: |
-          command -v ffmpeg >/dev/null || (sudo apt-get update && sudo apt-get install -y ffmpeg)
-          bash scripts/generate-diagnostics.sh
       - name: Build and verify APK
         id: apk
         env:
@@ -58,7 +54,7 @@ jobs:
           stat -c 'APK bytes: %s' RUDA-Video.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: ruda-video-0.3.0-${{ steps.apk.outputs.kind }}
+          name: ruda-video-1.0.0-${{ steps.apk.outputs.kind }}
           path: RUDA-Video.apk
           if-no-files-found: error
       - name: Publish APK to GitHub Releases
@@ -68,5 +64,5 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          tag="v0.3.0-${KIND}-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" RUDA-Video.apk --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --title "RUDA Video 0.3.0 (build ${GITHUB_RUN_NUMBER})" --notes "Media3, native LibVLC, local diagnostic clips and guest cache. Signing: ${KIND}. RUDA streaming requires the deployed server." --prerelease
+          tag="v1.0.0-${KIND}-${GITHUB_RUN_NUMBER}"
+          gh release create "$tag" RUDA-Video.apk --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --title "RUDA Video 1.0.0 (build ${GITHUB_RUN_NUMBER})" --notes "Personal welcome, new feed, Telegram, playback settings. Server integration pending. Signing: ${KIND}. RUDA streaming requires the deployed server." --prerelease

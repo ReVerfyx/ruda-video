@@ -6,8 +6,8 @@ android {
   applicationId 'com.reverfyx.rudavideo'
   minSdk 26
   targetSdk 35
-  versionCode 3
-  versionName '0.3.0'
+  versionCode 4
+  versionName '1.0.0'
   def url = providers.gradleProperty('rudaApi').getOrElse('https://video.rudadns.online')
   buildConfigField 'String', 'API_URL', '"' + url + '"'
  }
@@ -24,7 +24,6 @@ android {
   }
   buildTypes { release { signingConfig signingConfigs.persistent } }
  }
- sourceSets { main { assets.srcDirs += ["$buildDir/generated/diagnostic-assets"] } }
  androidResources { noCompress += ['mp4'] }
  packaging { jniLibs { useLegacyPackaging = false } }
  buildFeatures { buildConfig true }
