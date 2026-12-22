@@ -156,9 +156,9 @@ public class MainActivity extends Activity {
   LinearLayout.LayoutParams sl=new LinearLayout.LayoutParams(-1,0,1);shell.addView(scroll,sl);root=col();root.setPadding(bottom&&(tab.equals("home")||tab.equals("shorts"))?0:dp(16),dp(6),bottom&&(tab.equals("home")||tab.equals("shorts"))?0:dp(16),dp(14));scroll.addView(root,new ScrollView.LayoutParams(-1,-2));
   if(!subtitle.isEmpty())label(root,subtitle,14,MUTED,false,6);
   if(bottom){
-   nav=row();nav.setPadding(dp(4),dp(5),dp(4),dp(5));nav.setBackground(solid(0xff171819,0));add(shell,nav,-1,58,0);
+   nav=row();nav.setPadding(dp(4),dp(3),dp(4),dp(3));nav.setBackground(solid(0xff171819,0));add(shell,nav,-1,68,0);
    String[] names={"Главная","Shorts","Подписки","Вы"},keys={"home","shorts","subscriptions","profile"};
-   for(int i=0;i<keys.length;i++){String key=keys[i];boolean active=tab.equals(key);LinearLayout item=col();item.setGravity(Gravity.CENTER);item.setPadding(0,dp(6),0,dp(6));if(active)item.setBackground(solid(0x22ffffff,20));nav.addView(item,new LinearLayout.LayoutParams(0,-1,1));Glyph g=new Glyph(key,active?ACCENT:MUTED);add(item,g,24,24,0);TextView t=text(names[i],10,active?WHITE:MUTED,active);add(item,t,-2,-2,4);item.setContentDescription(names[i]);tap(item,()->open(key));}
+   for(int i=0;i<keys.length;i++){String key=keys[i];boolean active=tab.equals(key);LinearLayout item=col();item.setGravity(Gravity.CENTER);item.setPadding(0,dp(3),0,dp(3));if(active)item.setBackground(solid(0x22ffffff,20));nav.addView(item,new LinearLayout.LayoutParams(0,-1,1));Glyph g=new Glyph(key,active?ACCENT:MUTED);add(item,g,24,24,0);TextView t=text(names[i],11,active?WHITE:MUTED,active);t.setSingleLine(true);t.setIncludeFontPadding(true);t.setGravity(Gravity.CENTER);add(item,t,-1,22,1);item.setContentDescription(names[i]);tap(item,()->open(key));}
   }
   setContentView(stage);fade(root);
  }
@@ -190,7 +190,7 @@ public class MainActivity extends Activity {
  }
  void open(String key){tab=key;switch(key){case "home":case "shorts":catalog();break;case "plans":plans();break;case "subscriptions":subscriptions();break;default:profile();}}
  void empty(LinearLayout parent,String title,String description,Runnable retry){
-  LinearLayout c=card(parent,18);label(c,title,20,WHITE,true,0);label(c,description,14,MUTED,false,8);if(retry!=null)button(c,"Обновить",false,retry);
+  LinearLayout c=card(parent,18);if(parent==feed){LinearLayout.LayoutParams cp=(LinearLayout.LayoutParams)c.getLayoutParams();cp.leftMargin=dp(12);cp.rightMargin=dp(12);c.setLayoutParams(cp);}label(c,title,20,WHITE,true,0);label(c,description,14,MUTED,false,8);if(retry!=null)button(c,"Обновить",false,retry);
  }
  void login(){
   tab="profile";screen("RUDA Video","",true);
@@ -228,7 +228,7 @@ public class MainActivity extends Activity {
   },msg->{if(polling&&epoch==loginEpoch){ui.postDelayed(()->poll(epoch),4000);}});
  }
  void catalog(){
-  boolean shorts=tab.equals("shorts");screen(shorts?"Shorts":"RUDA Video",shorts?"Короткие видео":"",true);
+  boolean shorts=tab.equals("shorts");screen(shorts?"Shorts":"RUDA Video","",true);
   if(!shorts){
    LinearLayout greetingBox=col();greetingBox.setPadding(dp(16),dp(6),dp(16),dp(4));add(root,greetingBox,-1,-2,0);label(greetingBox,greeting(),14,MUTED,false,0);
    LinearLayout search=row();search.setPadding(dp(13),0,dp(12),0);search.setBackground(glass(22,false));LinearLayout.LayoutParams searchLp=lp(-1,46);searchLp.setMargins(dp(12),dp(5),dp(12),0);root.addView(search,searchLp);homeSearch=search;search.setVisibility(searchVisible||!query.isEmpty()?View.VISIBLE:View.GONE);Glyph g=new Glyph("search",MUTED);add(search,g,22,22,0);
@@ -256,7 +256,7 @@ public class MainActivity extends Activity {
   if(loading){ProgressBar bar=new ProgressBar(this);bar.setIndeterminateTintList(ColorStateList.valueOf(ACCENT));LinearLayout.LayoutParams p=lp(32,32);p.gravity=Gravity.CENTER;p.topMargin=dp(36);feed.addView(bar,p);return;}
   boolean shorts=tab.equals("shorts");int count=0;
   if(!shorts&&query.isEmpty()&&category.equals("Все"))shortShelf();
-  for(int i=0;i<videos.length();i++){JSONObject v=videos.optJSONObject(i);if(v==null||v.optBoolean("short",false)!=shorts)continue;
+  for(int i=0;i<videos.length();i++){JSONObject v=videos.optJSONObject(i);if(v==null||v.optBoolean("short",false)!=shorts||v.optBoolean("diagnostic",false)||v.optString("title").toLowerCase(Locale.ROOT).contains("(синтетика)"))continue;
    if(!shorts&&!category.equals("Все")&&!category.equals(v.optString("category","Другое")))continue;
    if(!shorts&&!v.optBoolean("remote",false)&&!(v.optString("title")+" "+v.optString("channel")+" "+v.optString("category")).toLowerCase(Locale.ROOT).contains(query.toLowerCase(Locale.ROOT)))continue;
    videoCard(feed,v);count++;
