@@ -43,7 +43,7 @@ import android.os.ParcelFileDescriptor;
 @UnstableApi
 public class MainActivity extends Activity {
  static final int WHITE=0xfff5f5f5,MUTED=0xffaaaaaf,ACCENT=0xfff0f0f0,RED=0xffff4149;
- String displayName=""; boolean initialized=false; int shortIndex=0; String searchTask=""; Runnable pendingSearch;
+ String displayName=""; boolean initialized=false; boolean searchVisible=false; LinearLayout homeSearch; EditText homeSearchInput; int shortIndex=0; String searchTask=""; Runnable pendingSearch;
  final Handler ui=new Handler(Looper.getMainLooper());
  final ExecutorService worker=Executors.newSingleThreadExecutor();
  final ExecutorService images=Executors.newFixedThreadPool(3);
@@ -109,7 +109,7 @@ public class MainActivity extends Activity {
   TextView b=text(t,15,primary?0xff11232f:WHITE,true);b.setGravity(Gravity.CENTER);
   b.setBackground(primary?solid(0xffa6e4ff,19):glass(19,true));b.setPadding(dp(12),0,dp(12),0);add(p,b,-1,52,10);tap(b,action);return b;
  }
- TextView pill(String t,boolean active){TextView v=text(t,13,active?0xff142332:WHITE,true);v.setGravity(Gravity.CENTER);v.setPadding(dp(15),dp(10),dp(15),dp(10));v.setBackground(active?solid(0xffc7eafb,18):glass(18,false));return v;}
+ TextView pill(String t,boolean active){TextView v=text(t,13,active?0xff141618:WHITE,true);v.setGravity(Gravity.CENTER);v.setPadding(dp(14),dp(7),dp(14),dp(7));v.setBackground(active?solid(0xffe6e6e6,18):glass(18,false));return v;}
  void fade(View v){if(!prefs().getBoolean("animations",true))return;v.setAlpha(0f);v.setTranslationY(dp(9));v.animate().alpha(1).translationY(0).setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();}
  class Backdrop extends View{
   final Paint p=new Paint(3);
@@ -127,9 +127,9 @@ public class MainActivity extends Activity {
    Path a=new Path();
    switch(kind){
     case "home":a.moveTo(3,10);a.lineTo(12,3);a.lineTo(21,10);a.lineTo(21,20);a.lineTo(15,20);a.lineTo(15,14);a.lineTo(9,14);a.lineTo(9,20);a.lineTo(3,20);a.close();canvas.drawPath(a,p);break;
-    case "shorts":canvas.drawRoundRect(6,2,18,22,4,4,p);a.moveTo(10,8);a.lineTo(15,12);a.lineTo(10,16);a.close();canvas.drawPath(a,p);break;
+    case "shorts":a.moveTo(15,3);a.lineTo(6,8);a.cubicTo(2,10,3,14,7,16);a.lineTo(4,18);a.cubicTo(2,22,7,24,11,21);a.lineTo(19,16);a.cubicTo(23,13,21,9,17,8);a.lineTo(20,6);a.cubicTo(22,2,18,1,15,3);a.close();canvas.drawPath(a,p);a.reset();a.moveTo(10,9);a.lineTo(15,12);a.lineTo(10,15);a.close();canvas.drawPath(a,p);break;
     case "subscriptions":case "plans":canvas.drawRoundRect(3,5,21,19,3,3,p);canvas.drawLine(3,10,21,10,p);canvas.drawLine(6,15,11,15,p);break;
-    case "profile":canvas.drawCircle(12,7,3.8f,p);canvas.drawArc(4,12,20,24,190,160,false,p);break;
+    case "profile":canvas.drawCircle(12,7,3.8f,p);a.moveTo(4,21);a.lineTo(4,20);a.cubicTo(4,10,20,10,20,20);a.lineTo(20,21);canvas.drawPath(a,p);break;
     case "search":canvas.drawCircle(10,10,6,p);canvas.drawLine(15,15,21,21,p);break;
     case "back":a.moveTo(15,5);a.lineTo(8,12);a.lineTo(15,19);canvas.drawPath(a,p);break;
     case "play":p.setStyle(Paint.Style.FILL);a.moveTo(7,4);a.lineTo(20,12);a.lineTo(7,20);a.close();canvas.drawPath(a,p);break;
@@ -151,7 +151,7 @@ public class MainActivity extends Activity {
   if(!bottom){Glyph back=new Glyph("back",WHITE);add(header,back,28,28,0);back.setContentDescription("Назад");tap(back,()->open("home"));}
   TextView logo=text("▶",15,WHITE,true);logo.setGravity(Gravity.CENTER);logo.setBackground(solid(RED,8));add(header,logo,32,24,0);
   TextView name=text(title,21,WHITE,true);name.setPadding(dp(6),0,0,0);add(header,name,-2,-2,0);spacer(header);
-  if(bottom){TextView gear=text("⚙",25,WHITE,false);gear.setGravity(Gravity.CENTER);add(header,gear,44,44,0);gear.setContentDescription("Настройки");tap(gear,this::settings);TextView avatar=text(displayName.isEmpty()?"R":displayName.substring(0,1).toUpperCase(Locale.ROOT),16,WHITE,true);avatar.setGravity(Gravity.CENTER);avatar.setBackground(solid(0xff596c62,24));add(header,avatar,34,34,0);tap(avatar,()->open("profile"));}
+  if(bottom){if(tab.equals("home")){Glyph find=new Glyph("search",WHITE);add(header,find,26,26,0);find.setContentDescription("Поиск видео");tap(find,()->toggleSearch());}else{TextView gear=text("⚙",25,WHITE,false);gear.setGravity(Gravity.CENTER);add(header,gear,44,44,0);gear.setContentDescription("Настройки");tap(gear,this::settings);}TextView avatar=text(displayName.isEmpty()?"R":displayName.substring(0,1).toUpperCase(Locale.ROOT),16,WHITE,true);avatar.setGravity(Gravity.CENTER);avatar.setBackground(solid(0xff596c62,24));LinearLayout.LayoutParams avp=lp(34,34);avp.leftMargin=dp(12);header.addView(avatar,avp);tap(avatar,()->open("profile"));}
   ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);
   LinearLayout.LayoutParams sl=new LinearLayout.LayoutParams(-1,0,1);shell.addView(scroll,sl);root=col();root.setPadding(bottom&&(tab.equals("home")||tab.equals("shorts"))?0:dp(16),dp(6),bottom&&(tab.equals("home")||tab.equals("shorts"))?0:dp(16),dp(14));scroll.addView(root,new ScrollView.LayoutParams(-1,-2));
   if(!subtitle.isEmpty())label(root,subtitle,14,MUTED,false,6);
@@ -230,16 +230,17 @@ public class MainActivity extends Activity {
  void catalog(){
   boolean shorts=tab.equals("shorts");screen(shorts?"Shorts":"RUDA Video",shorts?"Короткие видео":"",true);
   if(!shorts){
-   LinearLayout greetingBox=col();greetingBox.setPadding(dp(16),dp(6),dp(16),dp(4));add(root,greetingBox,-1,-2,0);label(greetingBox,greeting(),20,WHITE,true,0);
-   LinearLayout search=row();search.setPadding(dp(13),0,dp(12),0);search.setBackground(glass(22,false));LinearLayout.LayoutParams searchLp=lp(-1,46);searchLp.setMargins(dp(12),dp(5),dp(12),0);root.addView(search,searchLp);Glyph g=new Glyph("search",MUTED);add(search,g,22,22,0);
-   EditText input=new EditText(this);input.setSingleLine(true);input.setTextSize(15);input.setTextColor(WHITE);input.setHintTextColor(MUTED);input.setHint("Поиск видео");input.setBackgroundColor(Color.TRANSPARENT);input.setPadding(dp(12),0,0,0);input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);search.addView(input,new LinearLayout.LayoutParams(0,-1,1));input.setText(query);
+   LinearLayout greetingBox=col();greetingBox.setPadding(dp(16),dp(6),dp(16),dp(4));add(root,greetingBox,-1,-2,0);label(greetingBox,greeting(),14,MUTED,false,0);
+   LinearLayout search=row();search.setPadding(dp(13),0,dp(12),0);search.setBackground(glass(22,false));LinearLayout.LayoutParams searchLp=lp(-1,46);searchLp.setMargins(dp(12),dp(5),dp(12),0);root.addView(search,searchLp);homeSearch=search;search.setVisibility(searchVisible||!query.isEmpty()?View.VISIBLE:View.GONE);Glyph g=new Glyph("search",MUTED);add(search,g,22,22,0);
+   EditText input=new EditText(this);input.setSingleLine(true);input.setTextSize(15);input.setTextColor(WHITE);input.setHintTextColor(MUTED);input.setHint("Поиск видео");input.setBackgroundColor(Color.TRANSPARENT);input.setPadding(dp(12),0,0,0);input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);search.addView(input,new LinearLayout.LayoutParams(0,-1,1));input.setText(query);homeSearchInput=input;
    input.addTextChangedListener(new TextWatcher(){public void beforeTextChanged(CharSequence s,int a,int c,int x){}public void onTextChanged(CharSequence s,int a,int b,int c){query=s.toString();renderFeed();if(pendingSearch!=null)ui.removeCallbacks(pendingSearch);pendingSearch=()->{if(tab.equals("home"))loadCatalog(filtersRef,false);};ui.postDelayed(pendingSearch,550);}public void afterTextChanged(Editable e){}});
   }
-  LinearLayout filters=row();filters.setPadding(dp(12),0,dp(12),0);HorizontalScrollView hs=new HorizontalScrollView(this);hs.setHorizontalScrollBarEnabled(false);hs.addView(filters);if(!shorts)add(root,hs,-1,-2,12);
+  LinearLayout filters=row();filters.setPadding(dp(12),0,dp(12),0);HorizontalScrollView hs=new HorizontalScrollView(this);hs.setHorizontalScrollBarEnabled(false);hs.addView(filters);if(!shorts)add(root,hs,-1,-2,5);
   feed=col();add(root,feed,-1,-2,8);
   filtersRef=filters;loadCatalog(filters,shorts);
   if(!shorts){final int g=generation;shortsVideos=new JSONArray();request("/catalog?kind=shorts&q=",null,r->{if(g!=generation)return;JSONArray arr=r.optJSONArray("videos");if(arr!=null)shortsVideos=arr;if(!loading&&query.isEmpty())renderFeed();},m->{});}
  }
+ void toggleSearch(){if(homeSearch==null||!tab.equals("home"))return;searchVisible=homeSearch.getVisibility()!=View.VISIBLE;homeSearch.setVisibility(searchVisible?View.VISIBLE:View.GONE);android.view.inputmethod.InputMethodManager imm=(android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE);if(searchVisible){homeSearchInput.requestFocus();imm.showSoftInput(homeSearchInput,android.view.inputmethod.InputMethodManager.SHOW_IMPLICIT);}else{imm.hideSoftInputFromWindow(homeSearchInput.getWindowToken(),0);homeSearchInput.clearFocus();if(!query.isEmpty())homeSearchInput.setText("");}}
  void loadCatalog(LinearLayout filters,boolean shorts){
   final int gen=generation; final String term=query; loading=true;renderFeed();
   String path="/catalog?kind="+(shorts?"shorts":"videos")+"&q="+Uri.encode(shorts?"":term);
@@ -266,10 +267,10 @@ public class MainActivity extends Activity {
  void shortShelf(){
   int count=0;HorizontalScrollView hs=new HorizontalScrollView(this);hs.setHorizontalScrollBarEnabled(false);LinearLayout shelf=row();hs.addView(shelf);
   for(int i=0;i<shortsVideos.length()&&count<10;i++){JSONObject v=shortsVideos.optJSONObject(i);if(v==null||!v.optBoolean("short",false))continue;count++;
-   FrameLayout tile=new FrameLayout(this);tile.setBackground(solid(0xff27292b,14));tile.setClipToOutline(true);LinearLayout.LayoutParams lp=lp(154,220);lp.rightMargin=dp(8);shelf.addView(tile,lp);ImageView img=new ImageView(this);img.setScaleType(ImageView.ScaleType.CENTER_CROP);tile.addView(img,new FrameLayout.LayoutParams(-1,-1));String thumb=v.optString("thumbnail","");if(thumb.startsWith("/thumbnail/"))loadImage(thumb,img);
+   FrameLayout tile=new FrameLayout(this);tile.setBackground(solid(0xff27292b,14));tile.setClipToOutline(true);int width=Math.max(130,Math.round((getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density-6)/2));LinearLayout.LayoutParams lp=lp(width,Math.round(width*1.12f));lp.rightMargin=dp(4);shelf.addView(tile,lp);ImageView img=new ImageView(this);img.setScaleType(ImageView.ScaleType.CENTER_CROP);tile.addView(img,new FrameLayout.LayoutParams(-1,-1));String thumb=v.optString("thumbnail","");if(thumb.startsWith("/thumbnail/"))loadImage(thumb,img);
    TextView title=text(v.optString("title","Shorts"),14,WHITE,true);title.setMaxLines(3);title.setPadding(dp(9),dp(14),dp(9),dp(10));title.setBackground(new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,new int[]{0x00000000,0xd9000000}));tile.addView(title,new FrameLayout.LayoutParams(-1,-2,Gravity.BOTTOM));tap(tile,()->playDefault(v));
   }
-  if(count>0){label(feed,"Shorts",20,WHITE,true,12);add(feed,hs,-1,-2,10);}
+  if(count>0){add(feed,hs,-1,-2,3);}
  }
  void videoCard(LinearLayout parent,JSONObject v){
   LinearLayout card=col();card.setBackground(solid(0xff1d1e20,0));card.setClipToOutline(true);add(parent,card,-1,-2,12);
