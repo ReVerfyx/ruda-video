@@ -1,7 +1,7 @@
 name: RUDA Video Android
-on: [push, workflow_dispatch]
+on: workflow_dispatch
 permissions:
-  contents: write
+  contents: read
 concurrency:
   group: ruda-android-${{ github.ref }}
   cancel-in-progress: true
@@ -57,12 +57,4 @@ jobs:
           name: ruda-video-1.0.2-${{ steps.apk.outputs.kind }}
           path: RUDA-Video.apk
           if-no-files-found: error
-      - name: Publish APK to GitHub Releases
-        env:
-          GH_TOKEN: ${{ github.token }}
-          KIND: ${{ steps.apk.outputs.kind }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          tag="v1.0.2-${KIND}-${GITHUB_RUN_NUMBER}"
-          gh release create "$tag" RUDA-Video.apk --repo "$GITHUB_REPOSITORY" --target "$(git rev-parse HEAD)" --title "RUDA Video 1.0.2 (build ${GITHUB_RUN_NUMBER})" --notes "Full-width feed, remote source discovery and server-controlled streams. Live server configuration required. Signing: ${KIND}. RUDA streaming requires the deployed server." --prerelease
+      # Publication intentionally disabled until live RUDA playback is verified.
