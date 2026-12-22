@@ -6,8 +6,8 @@ android {
   applicationId 'com.reverfyx.rudavideo'
   minSdk 26
   targetSdk 35
-  versionCode 6
-  versionName '1.0.2'
+  versionCode 7
+  versionName '0.1.0-beta'
   def url = providers.gradleProperty('rudaApi').getOrElse('https://video.rudadns.online')
   buildConfigField 'String', 'API_URL', '"' + url + '"'
  }
@@ -36,5 +36,4 @@ dependencies {
  implementation 'androidx.media3:media3-exoplayer-dash:1.6.1'
  implementation 'androidx.media3:media3-ui:1.6.1'
  implementation 'androidx.media3:media3-database:1.6.1'
- implementation 'org.videolan.android:libvlc-all:3.6.5'
 }

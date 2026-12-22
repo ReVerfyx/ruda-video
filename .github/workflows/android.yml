@@ -1,5 +1,9 @@
 name: RUDA Video Android
-on: workflow_dispatch
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: [build-beta-request.txt]
 permissions:
   contents: read
 concurrency:
@@ -54,7 +58,7 @@ jobs:
           stat -c 'APK bytes: %s' RUDA-Video.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: ruda-video-1.0.2-${{ steps.apk.outputs.kind }}
+          name: ruda-video-0.1.0-beta-${{ steps.apk.outputs.kind }}
           path: RUDA-Video.apk
           if-no-files-found: error
       # Publication intentionally disabled until live RUDA playback is verified.

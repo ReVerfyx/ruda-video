@@ -33,10 +33,6 @@ import androidx.media3.datasource.cache.LeastRecentlyUsedCacheEvictor;
 import androidx.media3.database.StandaloneDatabaseProvider;
 import androidx.media3.ui.PlayerView;
 import androidx.media3.common.util.UnstableApi;
-import org.videolan.libvlc.LibVLC;
-import org.videolan.libvlc.Media;
-import org.videolan.libvlc.MediaPlayer;
-import org.videolan.libvlc.util.VLCVideoLayout;
 import java.util.ArrayList;
 import android.os.ParcelFileDescriptor;
 
@@ -58,9 +54,6 @@ public class MainActivity extends Activity {
  String playingShort=""; float touchStartX,touchStartY;
  ExoPlayer player;
  static SimpleCache guestCache;
- LibVLC vlc;
- MediaPlayer nativePlayer;
- ParcelFileDescriptor localFd;
  static final int PICK_VIDEO=31;
  Uri clipSource;
  static final int PICK_CLIP=41, SAVE_CLIP=42;
@@ -70,7 +63,7 @@ public class MainActivity extends Activity {
  interface Failed {void accept(String message);}
  @Override public void onCreate(Bundle b){
   super.onCreate(b);
-  getWindow().setStatusBarColor(0xff141618);getWindow().setNavigationBarColor(0xff141618);
+  getWindow().setStatusBarColor(0xff0f0f0);getWindow().setNavigationBarColor(0xff0f0f0);
   if(Build.VERSION.SDK_INT>=29)getWindow().setNavigationBarContrastEnforced(false);
   token=getPreferences(MODE_PRIVATE).getString("session","");
   if(b!=null&&!b.getString("challenge","").isEmpty()&&token.isEmpty()){
@@ -86,8 +79,8 @@ public class MainActivity extends Activity {
  }
  int dp(float n){return Math.round(n*getResources().getDisplayMetrics().density);}
  GradientDrawable glass(float radius,boolean strong){
-  GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{strong?0xff292b2e:0xff232426,strong?0xff202123:0xff1d1e20});
-  d.setCornerRadius(dp(radius));d.setStroke(dp(1),strong?0x35ffffff:0x16ffffff);return d;
+  GradientDrawable d=new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{strong?0xff272727:0xff181818,strong?0xff272727:0xff181818});
+  d.setCornerRadius(dp(radius));return d;
  }
  GradientDrawable solid(int color,int radius){GradientDrawable d=new GradientDrawable();d.setColor(color);d.setCornerRadius(dp(radius));return d;}
  LinearLayout col(){LinearLayout l=new LinearLayout(this);l.setOrientation(1);return l;}
@@ -106,37 +99,24 @@ public class MainActivity extends Activity {
   v.setOnClickListener(x->{if(!prefs().getBoolean("animations",true)){r.run();return;}x.animate().scaleX(.96f).scaleY(.96f).setDuration(65).withEndAction(()->x.animate().scaleX(1).scaleY(1).setDuration(130).start()).start();r.run();});
  }
  TextView button(LinearLayout p,String t,boolean primary,Runnable action){
-  TextView b=text(t,15,primary?0xff11232f:WHITE,true);b.setGravity(Gravity.CENTER);
-  b.setBackground(primary?solid(0xffa6e4ff,19):glass(19,true));b.setPadding(dp(12),0,dp(12),0);add(p,b,-1,52,10);tap(b,action);return b;
+  TextView b=text(t,15,primary?0xff0f0f0:WHITE,true);b.setGravity(Gravity.CENTER);
+  b.setBackground(primary?solid(0xfff1f1f1,19):glass(19,true));b.setPadding(dp(12),0,dp(12),0);add(p,b,-1,52,10);tap(b,action);return b;
  }
- TextView pill(String t,boolean active){TextView v=text(t,13,active?0xff141618:WHITE,true);v.setGravity(Gravity.CENTER);v.setPadding(dp(14),dp(7),dp(14),dp(7));v.setBackground(active?solid(0xffe6e6e6,18):glass(18,false));return v;}
+ TextView pill(String t,boolean active){TextView v=text(t,13,active?0xff0f0f0:WHITE,true);v.setGravity(Gravity.CENTER);v.setPadding(dp(14),dp(7),dp(14),dp(7));v.setBackground(active?solid(0xffe6e6e6,18):glass(18,false));return v;}
  void fade(View v){if(!prefs().getBoolean("animations",true))return;v.setAlpha(0f);v.setTranslationY(dp(9));v.animate().alpha(1).translationY(0).setDuration(240).setInterpolator(new android.view.animation.DecelerateInterpolator()).start();}
  class Backdrop extends View{
   final Paint p=new Paint(3);
   Backdrop(){super(MainActivity.this);}
   protected void onDraw(Canvas c){
    float w=getWidth(),h=getHeight();if(w==0||h==0)return;
-   c.drawColor(0xff141618);
+   c.drawColor(0xff0f0f0);
   }
  }
- class Glyph extends View{
-  final String kind;final int color;final Paint p=new Paint(3);
-  Glyph(String k,int c){super(MainActivity.this);kind=k;color=c;}
-  protected void onDraw(Canvas canvas){
-   canvas.save();canvas.scale(getWidth()/24f,getHeight()/24f);p.setColor(color);p.setStrokeWidth(1.7f);p.setStyle(Paint.Style.STROKE);p.setStrokeCap(Paint.Cap.ROUND);p.setStrokeJoin(Paint.Join.ROUND);
-   Path a=new Path();
-   switch(kind){
-    case "home":a.moveTo(3,10);a.lineTo(12,3);a.lineTo(21,10);a.lineTo(21,20);a.lineTo(15,20);a.lineTo(15,14);a.lineTo(9,14);a.lineTo(9,20);a.lineTo(3,20);a.close();canvas.drawPath(a,p);break;
-    case "shorts":a.moveTo(15,3);a.lineTo(6,8);a.cubicTo(2,10,3,14,7,16);a.lineTo(4,18);a.cubicTo(2,22,7,24,11,21);a.lineTo(19,16);a.cubicTo(23,13,21,9,17,8);a.lineTo(20,6);a.cubicTo(22,2,18,1,15,3);a.close();canvas.drawPath(a,p);a.reset();a.moveTo(10,9);a.lineTo(15,12);a.lineTo(10,15);a.close();canvas.drawPath(a,p);break;
-    case "subscriptions":case "plans":canvas.drawRoundRect(3,5,21,19,3,3,p);canvas.drawLine(3,10,21,10,p);canvas.drawLine(6,15,11,15,p);break;
-    case "profile":canvas.drawCircle(12,7,3.8f,p);a.moveTo(4,21);a.lineTo(4,20);a.cubicTo(4,10,20,10,20,20);a.lineTo(20,21);canvas.drawPath(a,p);break;
-    case "search":canvas.drawCircle(10,10,6,p);canvas.drawLine(15,15,21,21,p);break;
-    case "back":a.moveTo(15,5);a.lineTo(8,12);a.lineTo(15,19);canvas.drawPath(a,p);break;
-    case "play":p.setStyle(Paint.Style.FILL);a.moveTo(7,4);a.lineTo(20,12);a.lineTo(7,20);a.close();canvas.drawPath(a,p);break;
-    case "lock":canvas.drawRoundRect(5,10,19,21,2,2,p);canvas.drawArc(8,3,16,15,180,180,false,p);canvas.drawLine(12,14,12,17,p);break;
-    case "check":a.moveTo(5,12);a.lineTo(10,17);a.lineTo(19,7);canvas.drawPath(a,p);break;
-    default:canvas.drawCircle(12,12,8,p);
-   }canvas.restore();
+ // Material Icons by Google (Apache-2.0) and platform drawables.
+ class Glyph extends ImageView {
+  Glyph(String k,int c){super(MainActivity.this);int id;
+   switch(k){case "home":id=R.drawable.ic_material_home;break;case "shorts":id=R.drawable.ic_material_shorts;break;case "subscriptions":id=R.drawable.ic_material_subscriptions;break;case "profile":id=R.drawable.ic_material_profile;break;case "search":id=R.drawable.ic_material_search;break;case "settings":id=R.drawable.ic_material_settings;break;case "back":id=android.R.drawable.ic_menu_revert;break;case "play":id=android.R.drawable.ic_media_play;break;case "lock":id=android.R.drawable.ic_lock_lock;break;case "check":id=android.R.drawable.checkbox_on_background;break;case "more":id=android.R.drawable.ic_menu_more;break;case "delete":id=android.R.drawable.ic_menu_delete;break;case "history":id=android.R.drawable.ic_menu_recent_history;break;case "favorite":id=android.R.drawable.btn_star_big_off;break;case "telegram":id=android.R.drawable.ic_menu_send;break;case "plans":id=android.R.drawable.btn_star_big_on;break;default:id=android.R.drawable.ic_menu_info_details;}
+   setImageResource(id);setColorFilter(c);setScaleType(ImageView.ScaleType.FIT_CENTER);
   }
  }
  void screen(String title,String subtitle,boolean bottom){
@@ -149,16 +129,16 @@ public class MainActivity extends Activity {
   }
   LinearLayout header=row();header.setPadding(dp(16),0,dp(16),0);add(shell,header,-1,48,0);
   if(!bottom){Glyph back=new Glyph("back",WHITE);add(header,back,28,28,0);back.setContentDescription("Назад");tap(back,()->open("home"));}
-  TextView logo=text("▶",15,WHITE,true);logo.setGravity(Gravity.CENTER);logo.setBackground(solid(RED,8));add(header,logo,32,24,0);
+  
   TextView name=text(title,21,WHITE,true);name.setPadding(dp(6),0,0,0);add(header,name,-2,-2,0);spacer(header);
-  if(bottom){if(tab.equals("home")){Glyph find=new Glyph("search",WHITE);add(header,find,26,26,0);find.setContentDescription("Поиск видео");tap(find,()->toggleSearch());}else{TextView gear=text("⚙",25,WHITE,false);gear.setGravity(Gravity.CENTER);add(header,gear,44,44,0);gear.setContentDescription("Настройки");tap(gear,this::settings);}TextView avatar=text(displayName.isEmpty()?"R":displayName.substring(0,1).toUpperCase(Locale.ROOT),16,WHITE,true);avatar.setGravity(Gravity.CENTER);avatar.setBackground(solid(0xff596c62,24));LinearLayout.LayoutParams avp=lp(34,34);avp.leftMargin=dp(12);header.addView(avatar,avp);tap(avatar,()->open("profile"));}
+  if(bottom){if(tab.equals("home")){Glyph find=new Glyph("search",WHITE);add(header,find,26,26,0);find.setContentDescription("Поиск видео");tap(find,()->toggleSearch());}else{Glyph gear=new Glyph("settings",WHITE);gear.setPadding(dp(9),dp(9),dp(9),dp(9));add(header,gear,44,44,0);gear.setContentDescription("Настройки");tap(gear,this::settings);}TextView avatar=text(displayName.isEmpty()?"R":displayName.substring(0,1).toUpperCase(Locale.ROOT),16,WHITE,true);avatar.setGravity(Gravity.CENTER);avatar.setBackground(solid(0xff596c62,24));LinearLayout.LayoutParams avp=lp(34,34);avp.leftMargin=dp(12);header.addView(avatar,avp);tap(avatar,()->open("profile"));}
   ScrollView scroll=new ScrollView(this);scroll.setFillViewport(false);scroll.setClipToPadding(false);scroll.setVerticalScrollBarEnabled(false);
   LinearLayout.LayoutParams sl=new LinearLayout.LayoutParams(-1,0,1);shell.addView(scroll,sl);root=col();root.setPadding(bottom&&(tab.equals("home")||tab.equals("shorts"))?0:dp(16),dp(6),bottom&&(tab.equals("home")||tab.equals("shorts"))?0:dp(16),dp(14));scroll.addView(root,new ScrollView.LayoutParams(-1,-2));
   if(!subtitle.isEmpty())label(root,subtitle,14,MUTED,false,6);
   if(bottom){
-   nav=row();nav.setPadding(dp(4),dp(3),dp(4),dp(3));nav.setBackground(solid(0xff171819,0));add(shell,nav,-1,68,0);
+   nav=row();nav.setPadding(dp(4),dp(3),dp(4),dp(3));nav.setBackground(solid(0xff0f0f0,0));add(shell,nav,-1,68,0);
    String[] names={"Главная","Shorts","Подписки","Вы"},keys={"home","shorts","subscriptions","profile"};
-   for(int i=0;i<keys.length;i++){String key=keys[i];boolean active=tab.equals(key);LinearLayout item=col();item.setGravity(Gravity.CENTER);item.setPadding(0,dp(3),0,dp(3));if(active)item.setBackground(solid(0x22ffffff,20));nav.addView(item,new LinearLayout.LayoutParams(0,-1,1));Glyph g=new Glyph(key,active?ACCENT:MUTED);add(item,g,24,24,0);TextView t=text(names[i],11,active?WHITE:MUTED,active);t.setSingleLine(true);t.setIncludeFontPadding(true);t.setGravity(Gravity.CENTER);add(item,t,-1,22,1);item.setContentDescription(names[i]);tap(item,()->open(key));}
+   for(int i=0;i<keys.length;i++){String key=keys[i];boolean active=tab.equals(key);LinearLayout item=col();item.setGravity(Gravity.CENTER);item.setPadding(0,dp(3),0,dp(3));nav.addView(item,new LinearLayout.LayoutParams(0,-1,1));Glyph g=new Glyph(key,active?ACCENT:MUTED);add(item,g,24,24,0);TextView t=text(names[i],11,active?WHITE:MUTED,active);t.setSingleLine(true);t.setIncludeFontPadding(true);t.setGravity(Gravity.CENTER);add(item,t,-1,22,1);item.setContentDescription(names[i]);tap(item,()->open(key));}
   }
   setContentView(stage);fade(root);
  }
@@ -273,7 +253,7 @@ public class MainActivity extends Activity {
   if(count>0){add(feed,hs,-1,-2,3);}
  }
  void videoCard(LinearLayout parent,JSONObject v){
-  LinearLayout card=col();card.setBackground(solid(0xff1d1e20,0));card.setClipToOutline(true);add(parent,card,-1,-2,12);
+  LinearLayout card=col();card.setBackground(solid(0xff0f0f0,0));card.setClipToOutline(true);add(parent,card,-1,-2,12);
   FrameLayout cover=new FrameLayout(this);cover.setBackground(new GradientDrawable(GradientDrawable.Orientation.TL_BR,new int[]{0xff395367,0xff1a2636}));add(card,cover,-1,Math.round((getResources().getDisplayMetrics().widthPixels/getResources().getDisplayMetrics().density)*9/16),0);
   ImageView image=new ImageView(this);image.setScaleType(ImageView.ScaleType.CENTER_CROP);cover.addView(image,new FrameLayout.LayoutParams(-1,-1));
 
@@ -283,9 +263,9 @@ public class MainActivity extends Activity {
   TextView videoTitle=label(info,v.optString("title","Видео"),16,WHITE,true,0);videoTitle.setMaxLines(2);
   LinearLayout meta=row();add(info,meta,-1,-2,9);ImageView av=new ImageView(this);av.setBackground(solid(0xff5b6568,22));av.setClipToOutline(true);av.setScaleType(ImageView.ScaleType.CENTER_CROP);add(meta,av,36,36,0);
   String avatar=v.optString("channel_avatar","");if(avatar.startsWith("/thumbnail/"))loadImage(avatar,av);
-  LinearLayout details=col();details.setPadding(dp(10),0,dp(4),0);meta.addView(details,new LinearLayout.LayoutParams(0,-2,1));label(details,v.optString("channel",""),14,MUTED,true,0);
+  LinearLayout details=col();details.setPadding(dp(10),0,dp(4),0);meta.addView(details,new LinearLayout.LayoutParams(0,-2,1));label(details,v.optString("channel_title",v.optString("channel","")),14,MUTED,true,0);
   label(details,v.optString("views","")+(v.optString("published","").isEmpty()?"":" · "+v.optString("published")),12,MUTED,false,4);
-  TextView more=text("⋯",24,WHITE,true);add(meta,more,32,36,0);tap(more,()->new AlertDialog.Builder(this).setItems(new String[]{"Выбрать качество","В избранное"},(d,w)->{if(w==0)quality(v,0);else if(token.isEmpty())login();else request("/favorites/add",body("video_id",v.optString("id")),r->toast("Сохранено"));}).show());
+  Glyph more=new Glyph("more",WHITE);more.setPadding(dp(4),dp(6),dp(4),dp(6));add(meta,more,32,36,0);tap(more,()->new AlertDialog.Builder(this).setItems(new String[]{"Выбрать качество","В избранное"},(d,w)->{if(w==0)quality(v,0);else if(token.isEmpty())login();else request("/favorites/add",body("video_id",v.optString("id")),r->toast("Сохранено"));}).show());
   tap(card,()->playDefault(v));
  }
  void loadImage(String path,ImageView view){
@@ -329,9 +309,6 @@ public class MainActivity extends Activity {
  }
  void releasePlayback(){
   if(player!=null){player.release();player=null;}
-  if(nativePlayer!=null){nativePlayer.stop();nativePlayer.detachViews();nativePlayer.release();nativePlayer=null;}
-  if(vlc!=null){vlc.release();vlc=null;}
-  if(localFd!=null){try{localFd.close();}catch(IOException ignored){}localFd=null;}
  }
  synchronized SimpleCache cache(){
   if(guestCache==null)guestCache=new SimpleCache(new File(getCacheDir(),"guest-media-v1"),new LeastRecentlyUsedCacheEvictor(256L*1024*1024),new StandaloneDatabaseProvider(getApplicationContext()));
@@ -353,9 +330,8 @@ public class MainActivity extends Activity {
  }
  void mediaLab(){
   screen("Медиалаборатория","Локальный плеер, кодеки и диагностика устройства.",false);tab="lab";
-  LinearLayout c=card(root,12);label(c,"RUDA Media Engine",22,WHITE,true,0);label(c,"Media3 / ExoPlayer · аппаратное декодирование · LibVLC",14,MUTED,false,8);
-  button(c,"Открыть видео с устройства (VLC)",true,()->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("video/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,PICK_VIDEO);});
-  button(c,"Открыть видео с устройства (Media3)",false,()->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("video/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,PICK_VIDEO+1);});
+  LinearLayout c=card(root,12);label(c,"RUDA Media Engine",22,WHITE,true,0);label(c,"Media3 / ExoPlayer · аппаратное декодирование",14,MUTED,false,8);
+  button(c,"Открыть видео с устройства",false,()->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("video/*");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,PICK_VIDEO+1);});
   button(c,"Вырезать первые 10 секунд MP4",false,()->{Intent i=new Intent(Intent.ACTION_OPEN_DOCUMENT);i.setType("video/mp4");i.addCategory(Intent.CATEGORY_OPENABLE);startActivityForResult(i,PICK_CLIP);});
   /* LinearLayout tests=card(root,12);label(tests,"Встроенные тесты",20,WHITE,true,0);label(tests,"Калибровка движения, цвета и декодирования. Это локальные тесты, не контент подписки.",13,MUTED,false,8);
   String[] files={"motion-4k.mp4","motion-1080.mp4","color-720.mp4"};String[] titles={"4K · тест движения","1080p60 · плавность","720p · цвет и звук"};
@@ -370,7 +346,7 @@ public class MainActivity extends Activity {
   if(requestCode==PICK_CLIP){clipSource=uri;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT);i.setType("video/mp4");i.addCategory(Intent.CATEGORY_OPENABLE);i.putExtra(Intent.EXTRA_TITLE,"RUDA-clip.mp4");startActivityForResult(i,SAVE_CLIP);return;}
   if(requestCode==SAVE_CLIP){Uri source=clipSource;clipSource=null;if(source!=null){toast("Обработка видео…");worker.execute(()->exportClip(source,uri));}return;}
   if(requestCode==PICK_VIDEO+1){screen("Локальное видео","Media3 / ExoPlayer",false);tab="labplayer";streamPlayer(uri,480,0,true);button(root,"Назад",false,this::mediaLab);}
-  else if(requestCode==PICK_VIDEO)openVlc(uri);
+  
  }
  void exportClip(Uri src,Uri dest){
   android.media.MediaExtractor extractor=new android.media.MediaExtractor();
@@ -409,23 +385,8 @@ public class MainActivity extends Activity {
   }catch(Exception e){ui.post(()->{if(!destroyed)toast("Не удалось обработать MP4");});}
   finally{extractor.release();if(muxer!=null){if(started)try{muxer.stop();}catch(Exception ignored){}muxer.release();}}
  }
- void openVlc(Uri uri){
-  screen("Локальное видео","LibVLC · нативные кодеки",false);tab="labplayer";
-  try{
-   localFd=getContentResolver().openFileDescriptor(uri,"r");if(localFd==null)throw new IOException("No file");
-   ArrayList<String> opts=new ArrayList<>();opts.add("--no-video-title-show");
-   vlc=new LibVLC(this,opts);nativePlayer=new MediaPlayer(vlc);
-   VLCVideoLayout layout=new VLCVideoLayout(this);add(root,layout,-1,250,10);nativePlayer.attachViews(layout,null,false,false);
-   Media media=new Media(vlc,localFd.getFileDescriptor());media.setHWDecoderEnabled(true,false);nativePlayer.setMedia(media);media.release();
-   nativePlayer.setEventListener(event->{if(event.type==MediaPlayer.Event.EncounteredError)ui.post(()->toast("LibVLC не смог открыть файл"));});
-   nativePlayer.play();
-   button(root,"Пауза / продолжить",true,()->{if(nativePlayer!=null){if(nativePlayer.isPlaying())nativePlayer.pause();else nativePlayer.play();}});
-   button(root,"−10 секунд",false,()->{if(nativePlayer!=null)nativePlayer.setTime(Math.max(0,nativePlayer.getTime()-10000));});
-   button(root,"+10 секунд",false,()->{if(nativePlayer!=null)nativePlayer.setTime(nativePlayer.getTime()+10000);});
-   button(root,"Назад",false,this::mediaLab);
-  }catch(Exception|LinkageError e){releasePlayback();toast("Не удалось запустить нативный плеер");button(root,"Назад",false,this::mediaLab);}
- }
- @Override protected void onStop(){super.onStop();if(player!=null)player.pause();if(nativePlayer!=null&&nativePlayer.isPlaying())nativePlayer.pause();}
+
+ @Override protected void onStop(){super.onStop();if(player!=null)player.pause();}
  void plans(){
   screen("Подписки","Больше качества. Один аккаунт RUDA.",true);
   String[] names={"FREE","PLUS","ULTRA"},caps={"До 480p","До 1440p · 2K","До 2160p · 4K"},details={"360p и 480p · без регистрации","720p HD, 1080p Full HD, 1440p 2K","Все разрешения, включая 4K"};
@@ -474,18 +435,17 @@ public class MainActivity extends Activity {
   if(prefs().getBoolean("animations",true))ui.postDelayed(new Runnable(){int i=0;public void run(){if(destroyed||!tab.equals("welcome")||!hello.isAttachedToWindow())return;hello.animate().alpha(0).setDuration(220).withEndAction(()->{hello.setText(words[++i%words.length]);hello.animate().alpha(1).setDuration(300).start();}).start();ui.postDelayed(this,1700);}},1700);
  }
  void rename(){EditText input=new EditText(this);input.setSingleLine(true);input.setText(displayName);input.setFilters(new InputFilter[]{new InputFilter.LengthFilter(32)});new AlertDialog.Builder(this).setTitle("Как тебя называть?").setView(input).setNegativeButton("Отмена",null).setPositiveButton("Сохранить",(d,w)->{String n=input.getText().toString().trim();if(!n.isEmpty()){displayName=n;prefs().edit().putString("display_name",n).apply();}settings();}).show();}
- void setting(LinearLayout group,String icon,String title,String value,Runnable action){LinearLayout r=row();r.setPadding(dp(2),dp(10),dp(2),dp(10));add(group,r,-1,-2,0);TextView i=text(icon,20,WHITE,false);i.setGravity(Gravity.CENTER);add(r,i,34,36,0);TextView t=text(title,15,WHITE,false);t.setPadding(dp(8),0,dp(8),0);r.addView(t,new LinearLayout.LayoutParams(0,-2,1));if(!value.isEmpty()){TextView v=text(value,13,MUTED,false);v.setMaxWidth(dp(100));v.setGravity(Gravity.END);add(r,v,-2,-2,0);}TextView arrow=text(" ›",22,MUTED,false);add(r,arrow,20,36,0);tap(r,action);}
+ void setting(LinearLayout group,String icon,String title,String value,Runnable action){LinearLayout r=row();r.setPadding(dp(2),dp(10),dp(2),dp(10));add(group,r,-1,-2,0);Glyph i=new Glyph(icon,WHITE);i.setPadding(dp(6),dp(6),dp(6),dp(6));add(r,i,34,36,0);TextView t=text(title,15,WHITE,false);t.setPadding(dp(8),0,dp(8),0);r.addView(t,new LinearLayout.LayoutParams(0,-2,1));if(!value.isEmpty()){TextView v=text(value,13,MUTED,false);v.setMaxWidth(dp(100));v.setGravity(Gravity.END);add(r,v,-2,-2,0);}TextView arrow=text(" ›",22,MUTED,false);add(r,arrow,20,36,0);tap(r,action);}
  LinearLayout group(String name){label(root,name,13,MUTED,true,22);return card(root,8);}
  void toggle(String key,boolean def){prefs().edit().putBoolean(key,!prefs().getBoolean(key,def)).apply();settings();}
  String on(String key,boolean def){return prefs().getBoolean(key,def)?"Вкл.":"Выкл.";}
  void choice(String title,String key,String[] values){new AlertDialog.Builder(this).setTitle(title).setItems(values,(d,w)->{prefs().edit().putString(key,values[w]).apply();settings();}).show();}
  void settings(){
   screen("Настройки","",false);tab="settings";
-  LinearLayout a=group("Аккаунт");setting(a,"◎","Имя",displayName,this::rename);setting(a,"➤","Telegram",token.isEmpty()?"Войти":"Подключён",()->open("profile"));setting(a,"♔","Подписка",account.optString("plan","FREE"),()->open("plans"));
-  LinearLayout b=group("Интерфейс");setting(b,"◐","Оформление","Матовое стекло",()->toast("Матовое стекло — текущая тема"));setting(b,"文","Язык","Русский",()->toast("Интерфейс пока доступен на русском"));setting(b,"✧","Анимации",on("animations",true),()->toggle("animations",true));setting(b,"☀","Ежедневное приветствие",on("daily",true),()->toggle("daily",true));setting(b,"▷","Посмотреть приветствие","",()->welcome(false));
-  LinearLayout c=group("Воспроизведение");setting(c,"▤","Качество по умолчанию",prefs().getString("quality","480p"),()->choice("Качество","quality",new String[]{"360p","480p","720p","1080p","1440p","2160p"}));setting(c,"CC","Субтитры","В плеере",()->toast("Выбирайте доступную дорожку в плеере"));setting(c,"♫","Язык озвучки","В плеере",()->toast("Выбирайте доступную аудиодорожку в плеере"));setting(c,"↻","Автовоспроизведение",on("autoplay",true),()->toggle("autoplay",true));setting(c,"◷","Скорость",prefs().getFloat("speed",1f)+"×",this::chooseSpeed);
-  LinearLayout d=group("Данные");setting(d,"▣","Очистить кэш","",()->{releasePlayback();worker.execute(()->{try{SimpleCache sc=cache();for(String k:sc.getKeys())sc.removeResource(k);ui.post(()->toast("Кэш очищен"));}catch(Exception e){ui.post(()->toast("Ошибка очистки"));}});});setting(d,"◷","История","",()->library(false));setting(d,"♡","Избранное","",()->library(true));
-  LinearLayout e=group("Информация");setting(e,"♧","Политика конфиденциальности","",()->legal("Политика конфиденциальности","/legal/privacy"));setting(e,"≡","Условия использования","",()->legal("Условия использования","/legal/terms"));setting(e,"➤","Поддержка в Telegram","",()->request("/support",null,r->{String u=r.optString("telegram_url");if(u.startsWith("https://t.me/"))browser(u);else toast("Контакт поддержки не настроен");}));setting(e,"ⓘ","О приложении","1.0",()->new AlertDialog.Builder(this).setTitle("RUDA Video 1.0").setMessage("Независимый клиент. Воспроизведение Media3. Не связан с Google или YouTube.").setPositiveButton("OK",null).show());
+  LinearLayout a=group("Аккаунт");setting(a,"profile","Имя",displayName,this::rename);setting(a,"telegram","Telegram",token.isEmpty()?"Войти":"Подключён",()->open("profile"));setting(a,"plans","Подписка",account.optString("plan","FREE"),()->open("plans"));
+  LinearLayout b=group("Интерфейс");setting(b,"settings","Оформление","Тёмная",()->toast("Тёмная тема"));setting(b,"settings","Язык","Русский",()->toast("Интерфейс пока доступен на русском"));setting(b,"settings","Анимации",on("animations",true),()->toggle("animations",true));setting(b,"info","Ежедневное приветствие",on("daily",true),()->toggle("daily",true));setting(b,"play","Посмотреть приветствие","",()->welcome(false));
+  LinearLayout d=group("Данные");setting(d,"delete","Очистить кэш","",()->{releasePlayback();worker.execute(()->{try{SimpleCache sc=cache();for(String k:sc.getKeys())sc.removeResource(k);ui.post(()->toast("Кэш очищен"));}catch(Exception e){ui.post(()->toast("Ошибка очистки"));}});});setting(d,"history","История","",()->library(false));setting(d,"favorite","Избранное","",()->library(true));
+  LinearLayout e=group("Информация");setting(e,"lock","Политика конфиденциальности","",()->legal("Политика конфиденциальности","/legal/privacy"));setting(e,"info","Условия использования","",()->legal("Условия использования","/legal/terms"));setting(e,"telegram","Поддержка в Telegram","",()->request("/support",null,r->{String u=r.optString("telegram_url");if(u.startsWith("https://t.me/"))browser(u);else toast("Контакт поддержки не настроен");}));setting(e,"info","О приложении","0.1.0 Beta",()->new AlertDialog.Builder(this).setTitle("RUDA Video 0.1.0 Beta").setMessage("Независимый клиент. Воспроизведение Media3. Не связан с Google или YouTube.").setPositiveButton("OK",null).show());
  }
  void legal(String title,String endpoint){screen(title,"",false);tab="legal";final int g=generation;request(endpoint,null,r->{if(g==generation)label(root,r.getString("text"),15,WHITE,false,12);},m->{if(g==generation)empty(root,"Документ не опубликован","Оператор должен разместить актуальный текст на сервере.",()->legal(title,endpoint));});}
  void subscriptions(){screen("Подписки","Любимые каналы",true);if(token.isEmpty()){button(root,"Войти через Telegram",true,this::login);return;}final int g=generation;request("/subscriptions",null,r->{if(g!=generation)return;JSONArray channels=r.optJSONArray("channels");if(channels==null||channels.length()==0)empty(root,"Нет подписок","Подписки появятся после добавления каналов.",null);else for(int i=0;i<channels.length();i++){JSONObject c=channels.optJSONObject(i);if(c!=null){LinearLayout item=card(root,10);label(item,c.optString("name"),17,WHITE,true,0);button(item,"Отписаться",false,()->request("/subscriptions/remove",body("channel_id",c.optString("id")),x->subscriptions()));}}},m->{if(g==generation)empty(root,"Подписки недоступны",m,this::subscriptions);});}
